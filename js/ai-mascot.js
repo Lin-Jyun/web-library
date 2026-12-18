@@ -24,8 +24,11 @@
     { value: 0.8, label: "小" },
     { value: 1, label: "標準" },
     { value: 1.35, label: "大" },
-    { value: 1.7, label: "特大" }
+    { value: 1.7, label: "特大" },
+    { value: 2.2, label: "超大" }
   ];
+  // 手機寬度（< 576px）最大只放到 1.7 倍，避免擋住半個畫面；圖檔 256px，2.2 倍（264px）已是原圖大小
+  const MOBILE_MAX_SCALE = 1.7;
   const SS_CHAT = "wl_mascot_chat_history";
   const MAX_SESSION_MSGS = 24;
   const DRAG_THRESHOLD_PX = 6;
@@ -425,7 +428,8 @@
     if (isMinimized) return { w: 54, h: 54 };
     const compact = window.innerWidth < 576;
     const base = compact ? { w: 104, h: 112 } : { w: 124, h: 132 };
-    return { w: Math.round(base.w * mascotScale), h: Math.round(base.h * mascotScale) };
+    const s = compact ? Math.min(mascotScale, MOBILE_MAX_SCALE) : mascotScale;
+    return { w: Math.round(base.w * s), h: Math.round(base.h * s) };
   }
 
   function applyPosition(x, y) {
@@ -453,8 +457,8 @@
     const margin = 10;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const pw = Math.min(348, vw - margin * 2);
-    const ph = Math.min(460, vh - 96);
+    const pw = Math.min(420, vw - margin * 2);
+    const ph = Math.min(560, vh - 96);
 
     const nav = document.querySelector("nav.navbar, .navbar");
     const topSafe = nav ? Math.max(margin, Math.round(nav.getBoundingClientRect().bottom) + 8) : margin;
@@ -828,7 +832,7 @@
     if (rootEl) rootEl.style.setProperty("--wl-mascot-scale", String(mascotScale));
   }
 
-  // 依序切換 小 → 標準 → 大 → 特大 → 小
+  // 依序切換 小 → 標準 → 大 → 特大 → 超大 → 小
   function cycleScale() {
     const i = SCALE_STEPS.findIndex((s) => s.value === mascotScale);
     mascotScale = SCALE_STEPS[(i + 1) % SCALE_STEPS.length].value;
@@ -928,7 +932,7 @@
       el("button", {
         type: "button",
         class: "wl-mascot-tool-btn",
-        title: "調整大小（小／標準／大／特大）",
+        title: "調整大小（小／標準／大／特大／超大）",
         "aria-label": "調整桌寵大小",
         onclick: (e) => { e.stopPropagation(); cycleScale(); }
       }, el("i", { class: "bi bi-arrows-angle-expand", "aria-hidden": "true" })),
@@ -1027,7 +1031,8 @@
       class: "wl-mascot-input",
       rows: "1",
       maxlength: "500",
-      placeholder: "向 AI 館員提問（Enter 送出，Shift+Enter 換行）",
+      placeholder: "向 AI 館員提問（Enter 送出）",
+      title: "Enter 送出，Shift+Enter 換行",
       "aria-label": "輸入想問 AI 館員的問題",
       oninput: () => {
         if (!chatBusy) setState("listening");
