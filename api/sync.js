@@ -39,6 +39,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { safeFetchText } = require('./safe-fetch');
+const { searchSubjects } = require('./bangumi-search');
 const { decodeHtmlEntities } = require('./xpath-lite'); // Bangumi 文字的 HTML 實體還原（第 29 項）
 // 書籤匯入解析與共用欄位清理工具（階段 1：A3、A6）
 const { sanitizeBookmarkItem, mergeSingleBookmarkUpdate, processBookmarkImport } = require('./bookmarks-import');
@@ -1594,7 +1595,9 @@ async function handleSyncRoute(req, res) {
             try {
                 // 優先使用網易雲/Meting 開源音訊引擎取得 3~5 分鐘完整歌曲 MP3 原曲
                 // 所有對外請求統一走 safeFetchText（含 SSRF 防護、轉址檢查、回應大小上限與逾時控管）
-                const neteaseUrl = `https://music.163.com/api/search/get/web?csrf_token=&hlpretag=&hlposttag=&s=${encodeURIComponent(keyword)}&type=1&offset=0&total=true&limit=15`;
+                // 不能用 /api/search/get/web：伺服器在海外（例如 Render）時，它的 result 會是一串加密文字而不是歌曲清單，
+                // 讀不到歌就會退回 iTunes，變成只能搜到 30 秒試聽。/api/search/get 不分地區都回明文，欄位相同。
+                const neteaseUrl = `https://music.163.com/api/search/get?s=${encodeURIComponent(keyword)}&type=1&offset=0&limit=15`;
 
                 let tracks = [];
                 try {
@@ -2033,7 +2036,7 @@ async function handleSyncRoute(req, res) {
                 data: result.data || { type: 0 }
             });
         }
-        // GET /api/bangumi/search?q=&type= —— 搜尋作品。官方回傳格式可能是 {list:[]} 或直接陣列，這裡兩種都接，再統一包成 data.data。
+        // GET /api/bangumi/search?q=&type= —— 搜尋作品。由 bangumi-search.js 統一格式，包成 data.data。
         // B-3. 關鍵字搜尋作品取得 Bangumi Subject /api/bangumi/search?q=...&type=... (GET)
         else if (pathname === '/api/bangumi/search' && req.method === 'GET') {
             const token = await resolveBgmToken(req, query.token || (req.headers['authorization'] || '').replace('Bearer ', ''));
@@ -2041,29 +2044,17 @@ async function handleSyncRoute(req, res) {
             const type = query.type || '2';
             if (!q) return sendJson(res, 400, { success: false, error: '缺少關鍵字 q' });
 
-            // 2026-12-12：舊版 GET /search/subject/{q} 不再回應（每次等 10 秒逾時，選集視窗每筆結果都查一次，
-            // 把瀏覽器同站 6 條連線佔滿，連來源搜尋與規則庫都卡住），改用 v0 搜尋（POST JSON），欄位 id／name／name_cn／type／images 相同
-            const typeNum = parseInt(type, 10);
-            const result = await forwardToBangumi('/v0/search/subjects?limit=10', 'POST', token || null, {
-                keyword: String(q).slice(0, 200),
-                filter: Number.isInteger(typeNum) && typeNum > 0 ? { type: [typeNum] } : {}
-            });
-
-            let list = [];
-            if (result.data && Array.isArray(result.data.data)) {
-                list = result.data.data;
-            } else if (result.data && Array.isArray(result.data.list)) {
-                list = result.data.list;
-            } else if (Array.isArray(result.data)) {
-                list = result.data;
+            // 兩個官方搜尋端點互相備援（原因見 bangumi-search.js）。都沒回應時給 504 和看得懂的訊息，不要變成籠統的 500
+            let list;
+            try {
+                list = await searchSubjects(q, type, token);
+            } catch (e) {
+                console.warn('[Bangumi Search]:', e.message);
+                return sendJson(res, 504, { success: false, error: 'Bangumi 暫時沒有回應，請稍後再試' });
             }
-
-            return sendJson(res, result.statusCode, {
-                success: result.statusCode >= 200 && result.statusCode < 300,
-                status: result.statusCode,
-                data: { data: list }
-            });
+            return sendJson(res, 200, { success: true, status: 200, data: { data: list } });
         }
+
         // POST /api/bangumi/episodes —— 更新觀看進度。兩種方式：
         //   帶 episodeId：用 PUT 標記單一集數的狀態；帶 watchedEpisodes：用 PATCH 一次設定已看到第幾集。兩者都沒帶回 400。
         // C. 更新追番 / 閱讀集數進度 /api/bangumi/episodes

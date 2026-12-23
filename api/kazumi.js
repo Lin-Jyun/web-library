@@ -38,6 +38,7 @@ const path = require('path');
 const crypto = require('crypto');
 // 自訂規則引擎（使用者可以自己寫爬蟲規則），實作在 custom-rules.js
 const customRules = require('./custom-rules');
+const { toSimplified } = require('./t2s');
 // safe-fetch.js 提供安全工具：讀取 POST 的 JSON、檢查網址是否為公網、安全地串流請求、內網錯誤類別
 const { readJsonBody, assertPublicUrl, safeRequestStream, UnsafeUrlError } = require('./safe-fetch');
 
@@ -95,27 +96,13 @@ function getQueryParam(parsedUrl, key) {
     return (parsedUrl.searchParams && parsedUrl.searchParams.get(key)) ? parsedUrl.searchParams.get(key).trim() : '';
 }
 
-// 繁體轉簡體的小字典：很多動漫站只收簡體片名，用繁體搜尋會找不到，
-// 所以搜尋失敗時用這張表把常見的字換成簡體再試一次（只收常用字，不是完整轉換）。
-// 常用簡繁動漫字詞對映與片名純化 (提升爬蟲檢索命中率)
-const S2T_MAP = {
-    '蓮': '莲', '黨': '党', '迴': '回', '戰': '战', '極': '极', '樂': '乐', '湯': '汤',
-    '搖': '摇', '曳': '曳', '露': '露', '營': '营', '無': '无', '職': '职', '轉': '转',
-    '生': '生', '戀': '恋', '愛': '爱', '貓': '猫', '偵': '侦', '探': '探', '麗': '丽',
-    '偽': '伪', '術': '术', '師': '师', '進': '进', '擊': '击', '巨': '巨', '人': '人',
-    '間': '间', '諜': '谍', '家': '家', '酒': '酒', '銀': '银', '魂': '魂', '機': '机',
-    '動': '动', '鋼': '钢', '彈': '弹', '鬼': '鬼', '滅': '灭', '之': '之', '刃': '刃',
-    '藍': '蓝', '鎖': '锁', '排': '排', '球': '球', '膽': '胆', '葬': '葬', '送': '送',
-    '藥': '药', '獨': '独', '異': '异', '國': '国', '傳': '传', '說': '说', '險': '险'
-};
-
 // normalizeAnimeQuery：把搜尋關鍵字「純化」後轉簡體。
 // 第一個 replace 去掉開頭的【字幕組】、[字幕組]、(括號) 標記；第二個去掉結尾的「第N話/集」，
-// 因為這些會讓搜尋命中率下降。最後逐字用 S2T_MAP 換成簡體。
+// 因為這些會讓搜尋命中率下降。最後用 t2s.js 換成簡體。
 function normalizeAnimeQuery(str) {
     if (!str) return '';
     const cleaned = str.replace(/^(【[^】]+】|\[[^\]]+\]|\([^\)]+\))\s*/g, '').replace(/第\s*\d+\s*[話集].*$/g, '').trim();
-    return cleaned.split('').map(c => S2T_MAP[c] || c).join('');
+    return toSimplified(cleaned);
 }
 
 // ==========================================
@@ -580,22 +567,6 @@ async function crawl7sefunPlayer(playUrl) {
 
 // Girigirilove 與前兩個站不同：它提供正式的 JSON API，所以不用 regex 爬 HTML，資料更穩定。
 // 5. Girigirilove (ani.girigirilove.com) 官方高速 JSON API 資源搜尋與 m3u8 直出串流模組
-// toSimplifiedAnimeTitle：繁體轉簡體（比 S2T_MAP 多一些字），專給 Giri 搜尋不到時回退使用。
-function toSimplifiedAnimeTitle(str) {
-    if (!str) return '';
-    const map = {
-        '圓': '圆', '偵': '侦', '戰': '战', '鬥': '斗', '機': '机', '隊': '队', 
-        '劇': '剧', '場': '场', '傳': '传', '說': '说', '異': '异', '轉': '转', 
-        '戀': '恋', '愛': '爱', '結': '结', '術': '术', '迴': '回', '斬': '斩', '終': '终', 
-        '殺': '杀', '龍': '龙', '貓': '猫', '網': '网', '點': '点', '鋼': '钢', '鍊': '炼', 
-        '櫻': '樱', '衛': '卫', '靈': '灵', '國': '国', '變': '变', '實': '实', '錄': '录',
-        '誌': '志', '學': '学', '園': '园', '風': '风', '門': '门', '開': '开', '關': '关',
-        '電': '电', '視': '视', '聽': '听', '話': '话', '語': '语', '進': '进', '擊': '击',
-        '滅': '灭', '寶': '宝', '夢': '梦', '線': '线', '發': '发', '現': '现', '動': '动'
-    };
-    return str.split('').map(c => map[c] || c).join('');
-}
-
 // crawlGiriSearch：呼叫 Girigiri 的 get_list API 搜尋動漫。回傳 [{ title, detailUrl, cover, remarks, year, source:'Giri' }]；任何錯誤都回傳空陣列。
 async function crawlGiriSearch(keyword) {
     try {
@@ -620,7 +591,7 @@ async function crawlGiriSearch(keyword) {
         // 繁體搜不到就換簡體再搜一次。
         // 若繁體查詢無結果，自動嘗試簡化標題回退查詢（例如「小圓」->「小圆」）
         if (rows.length === 0) {
-            const simpKw = toSimplifiedAnimeTitle(keyword);
+            const simpKw = toSimplified(keyword);
             if (simpKw && simpKw !== keyword) {
                 rows = await fetchRows(simpKw);
             }
@@ -1621,6 +1592,11 @@ async function handleKazumiRoute(req, res) {
                         }
                     }
                     const result = await customRules.animePlay(body.rule, playUrl);
+                    // AGE 的內嵌播放器（wuzhoupai）會檢查來源網站，不是從 agedm 開的就把自己轉成空白頁（黑屏），
+                    // 所以拿不到直連時不能內嵌，改標成「不可內嵌」並給原播放頁，前端會自動換線路或提供新分頁開啟。
+                    if (isAge && !result.isDirectStream) {
+                        return sendJson(res, 200, { success: true, playerUrl: playUrl, isDirectStream: false, isBlockedIframe: true });
+                    }
                     return sendJson(res, 200, { success: true, ...result });
                 }
                 return sendJson(res, 404, { success: false, error: '未知的自訂規則操作' });

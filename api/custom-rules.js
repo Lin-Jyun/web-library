@@ -11,6 +11,7 @@
  * 規則由前端隨請求帶上 (存在使用者自己的 localStorage / 帳號同步)，伺服器不保存、只負責安全抓取與解析。
  */
 const { safeFetchText } = require('./safe-fetch');
+const { toSimplified } = require('./t2s');
 const { parseHtml, select, selectText, selectLink } = require('./xpath-lite');
 
 // 安全上限，避免對方網站回傳超大量資料拖垮伺服器：搜尋結果 60 筆、集數 2000、漫畫頁數 500。
@@ -203,8 +204,18 @@ function imageFrom(node) {
 //  參數：rawRule 前端傳來的規則；keyword 關鍵字。回傳 { results:[{title,detailUrl,cover,source}], matched:命中節點數 }。
 //  作法：用 searchList 取出每個結果區塊，再在區塊內用 searchName / searchResult 取標題與連結；
 //  用 Set (seen) 依詳情網址去重，標題或連結缺少的略過。
+// 動漫來源幾乎都是簡體站，繁體片名直接搜常常 0 筆或只中一兩筆，所以先用簡體搜，沒結果（或失敗）再用原關鍵字。
 async function animeSearch(rawRule, keyword) {
     const rule = normalizeRule(rawRule, 'anime');
+    const simplified = toSimplified(keyword);
+    if (simplified !== keyword) {
+        const found = await animeSearchOnce(rule, simplified).catch(() => null);
+        if (found && found.results.length) return found;
+    }
+    return animeSearchOnce(rule, keyword);
+}
+
+async function animeSearchOnce(rule, keyword) {
     if (rule.searchMode === 'api') {
         const cfg = rule.searchApi;
         const data = await fetchJsonApi(buildApiUrl(cfg.request.url, cfg.request.query, { keyword }), rule);

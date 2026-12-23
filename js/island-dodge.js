@@ -23,6 +23,14 @@
       document.body.classList.remove("island-below-nav");
       return;
     }
+    // 長按展開的音控面板是使用者自己叫出來的，蓋住導覽列沒關係，位置要維持不動：
+    // 以前展開變寬碰到按鈕就把整個島往下搬，游標落到島外，放開時被當成「點島外」，面板馬上又收起來。
+    // 展開／收合的動畫途中寬度也是暫時的，等動畫結束（下方 transitionend）再量。
+    const island = box.querySelector(".dynamic-island");
+    if (island) {
+      const resizing = island.getAnimations().some((a) => a.transitionProperty === "width");
+      if (island.classList.contains("expanded") || resizing) return;
+    }
     // 先放回預設位置量測，再決定要不要移下去
     box.style.top = TOP_DEFAULT + "px";
     const islandRect = (box.querySelector(".dynamic-island") || box).getBoundingClientRect();
@@ -46,6 +54,7 @@
     // 動態島展開／收合、切歌會改變寬度；SPA 換頁會換掉導覽列
     const box = document.getElementById("dynamicIslandContainer");
     if (box && window.ResizeObserver) new ResizeObserver(schedule).observe(box);
+    if (box) box.addEventListener("transitionend", schedule);
     if (window.MutationObserver) {
       new MutationObserver(schedule).observe(document.body, { childList: true });
     }

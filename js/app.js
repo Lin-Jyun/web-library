@@ -4668,6 +4668,7 @@ window.getFallbackAnimeCover = function (title = "", platform = "") {
 //       3) forEach 同時對每個來源呼叫 fetchRuleSearch（不用 await，所以是「並發」）
 //       4) 顯示 Bootstrap Modal。沒給片名就顯示空狀態讓使用者自己輸入。
 window.openKazumiSourceModal = function (animeTitle = "", animeCover = "") {
+  loadHlsLibrary(); // 選來源的時候先載入，按下集數就能直接播
   const title = (animeTitle || "").trim();
   kazumiState.title = title;
   let cover = animeCover;
@@ -5073,21 +5074,25 @@ async function loadEpisodesForSource(sourceId, rIdx, item, epContainer, btn) {
   btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>解析劇集...`;
   btn.disabled = true;
 
-  try {
-    let data;
-
-    if (window.CustomRules && window.CustomRules.isCustomSource(sourceId)) {
-      data = await window.CustomRules.animeEpisodes(sourceId, item.detailUrl);
-    } else {
+  // 清單重畫時第一筆會再呼叫一次；上一次還沒回來就共用，不要重複抓來源站（AGE 會回 429 限流）
+  const state = kazumiState.sources.get(sourceId);
+  const inflight = state ? (state.epInflight = state.epInflight || {}) : {};
+  if (!inflight[rIdx]) {
+    inflight[rIdx] = (async () => {
+      if (window.CustomRules && window.CustomRules.isCustomSource(sourceId))
+        return window.CustomRules.animeEpisodes(sourceId, item.detailUrl);
       const res = await fetch(
         `/api/kazumi/rule-episodes?detailUrl=${encodeURIComponent(item.detailUrl)}`,
       );
 
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      data = await res.json();
-    }
+      return res.json();
+    })().finally(() => delete inflight[rIdx]);
+  }
+
+  try {
+    const data = await inflight[rIdx];
     const eps = Array.isArray(data.episodes) ? data.episodes : [];
-    const state = kazumiState.sources.get(sourceId);
 
     if (state) {
       if (!state.episodes) state.episodes = {};
@@ -5213,15 +5218,21 @@ function renderEpisodeButtons(sourceId, animeItem, episodes, container) {
 //       -> 關閉來源彈窗 -> openTheaterWithUrl 開劇院播放
 //       -> 若有綁定 Bangumi Token，從集數標題用正規表示式抓出集數，背景回寫觀看進度(失敗不影響播放)。
 // sourceId 為空字串代表是從劇院右側選集抽屜換集；此時改看 episode.customSourceId 判斷是不是自訂規則。
-async function playRuleEpisode(sourceId, animeItem, episode, allEpisodes) {
-  showToast(
-    `正在透過 Kazumi Rules 解析「${animeItem.title} - ${episode.title}」...`,
-    "bi-broadcast text-danger",
-  );
+// auto 為 true 代表是「播不出來自動換線路」呼叫的（見 tryNextKazumiLine），沿用原本那次播放的狀態。
+async function playRuleEpisode(sourceId, animeItem, episode, allEpisodes, auto = false) {
+  // 劇院選集抽屜換集時 sourceId 是空的，自訂規則的集數身上會帶 customSourceId
+  const customId = sourceId || episode.customSourceId || "";
+  const run = auto
+    ? kazumiFailover.run
+    : beginKazumiFailover({ sourceId: customId, title: animeItem.title, cover: animeItem.cover || "", episode });
+
+  if (!auto)
+    showToast(
+      `正在透過 Kazumi Rules 解析「${animeItem.title} - ${episode.title}」...`,
+      "bi-broadcast text-danger",
+    );
 
   try {
-    // 劇院選集抽屜換集時 sourceId 是空的，自訂規則的集數身上會帶 customSourceId
-    const customId = sourceId || episode.customSourceId || "";
     let data;
 
     if (window.CustomRules && window.CustomRules.isCustomSource(customId)) {
@@ -5233,7 +5244,14 @@ async function playRuleEpisode(sourceId, animeItem, episode, allEpisodes) {
       data = await res.json();
     }
 
+    if (run !== kazumiFailover.run) return; // 解析途中使用者已改選別集或關掉播放器
+
     if (data.success && data.playerUrl) {
+      // 不同線路常指到同一個檔案，剛剛失敗過的就不用再等一次
+      if (auto && kazumiFailover.badUrls.has(normalizeMediaUrl(data.playerUrl))) {
+        tryNextKazumiLine(kazumiFailover.reason);
+        return;
+      }
       const sourceModal = bootstrap.Modal.getInstance(
         document.getElementById("kazumiSourceModal"),
       );
@@ -5308,12 +5326,9 @@ async function playRuleEpisode(sourceId, animeItem, episode, allEpisodes) {
       throw new Error(data.error || "解析播放器網址失敗");
     }
   } catch (err) {
-    console.error("播放失敗：", err);
-
-    showToast(
-      `解析「${episode.title}」失敗：${err.message}`,
-      "bi-exclamation-octagon text-danger",
-    );
+    if (run !== kazumiFailover.run) return;
+    console.warn("播放失敗：", err);
+    tryNextKazumiLine(`解析「${episode.title}」失敗`);
   }
 }
 
@@ -5325,6 +5340,290 @@ const KAZUMI_HLS_CONFIG = {
   maxBufferSize: 120 * 1000 * 1000, // 預設 60MB
   startFragPrefetch: true,
 };
+
+// ==================== 影片啟動與「播不出來就自動換線路」 ====================
+// 片源常見的壞法：憑證不符（瀏覽器直接拒絕連線）、檔案失效、CDN 很久才回應、播到一半斷流。
+// 以前沒有監聽這些錯誤，畫面就一直黑著；現在失敗會先換同來源的其他線路，再換其他來源的同一集。
+const KAZUMI_START_TIMEOUT_MS = 20000; // 開播後這麼久還沒有第一格畫面就算失敗
+const KAZUMI_STALL_TIMEOUT_MS = 20000; // 播到一半卡住這麼久就換線路
+const KAZUMI_MAX_TRIES = 8; // 一次播放最多自動試幾條線路
+
+// run：每次使用者自己選集就加一，舊的自動換線路流程發現 run 變了就停手。
+// ctx：{ sourceId, title, cover, episode }；沒有 ctx（B 站、YouTube、一般影片）就不自動換。
+const kazumiFailover = { run: 0, ctx: null, tried: new Set(), badUrls: new Set(), lines: new Map(), resumeAt: 0, searching: 0, reason: "" };
+let stopKazumiWatch = null;
+
+function beginKazumiFailover(ctx, resumeAt = 0) {
+  Object.assign(kazumiFailover, {
+    run: kazumiFailover.run + 1,
+    ctx,
+    tried: new Set(ctx ? [ctx.episode.playUrl] : []),
+    badUrls: new Set(),
+    lines: new Map(),
+    resumeAt,
+  });
+  return kazumiFailover.run;
+}
+
+// 同一個影片網址有時編碼過、有時沒有，統一後才比得出「是同一個片源」
+function normalizeMediaUrl(u) {
+  try {
+    return new URL(u, location.href).href;
+  } catch (_) {
+    return String(u || "");
+  }
+}
+
+// 第一次要播 m3u8 才載入 hls.js（610KB）。以前只有 index.html 有 <script>，直接開 acg.html 或在 ACG 頁重新整理
+// 就沒有 hls.js，所有 m3u8 都交給瀏覽器硬播：加密的片源直接失敗，沒加密的播幾秒就卡住。
+// 載入失敗回傳 undefined（改用瀏覽器原生播放），下次播放會再試一次。
+let hlsLoading = null;
+function loadHlsLibrary() {
+  if (window.Hls) return Promise.resolve(window.Hls);
+  if (!hlsLoading) {
+    hlsLoading = new Promise((resolve) => {
+      const el = document.createElement("script");
+      el.src = "js/vendor/hls.min.js";
+      el.onload = () => resolve(window.Hls);
+      el.onerror = () => {
+        el.remove();
+        hlsLoading = null;
+        resolve(undefined);
+      };
+      document.head.appendChild(el);
+    });
+  }
+  return hlsLoading;
+}
+
+// 停掉目前的 hls 實例與監看計時器（換片、關閉、重置時都要呼叫）
+function stopKazumiStream() {
+  if (stopKazumiWatch) stopKazumiWatch();
+  stopKazumiWatch = null;
+
+  if (window.kazumiHlsInstance) {
+    window.kazumiHlsInstance.destroy();
+    window.kazumiHlsInstance = null;
+  }
+}
+
+// 在 <video> 播放 mp4／m3u8。失敗時呼叫 onFail(原因, 目前秒數)，只會呼叫一次。
+function startKazumiVideo(video, url, { resumeAt = 0, onFail } = {}) {
+  stopKazumiStream();
+
+  let hls = null;
+  let started = false;
+  let recovered = false;
+  let waitingUser = false; // 瀏覽器擋自動播放：等使用者按播放，不能算片源失敗
+  let hinted = false;
+  let since = Date.now();
+  let stuckSince = 0;
+  let lastTime = -1;
+
+  const onMeta = () => {
+    if (resumeAt > 0 && !hls) video.currentTime = resumeAt; // hls 用 startPosition，不必先下載片頭
+  };
+  const onData = () => {
+    started = true;
+  };
+  const stop = () => {
+    clearInterval(timer);
+    video.removeEventListener("loadedmetadata", onMeta);
+    video.removeEventListener("loadeddata", onData);
+    video.removeEventListener("error", onError);
+    if (stopKazumiWatch === stop) stopKazumiWatch = null;
+  };
+  const fail = (reason) => {
+    if (stopKazumiWatch !== stop) return;
+    const at = started ? video.currentTime || 0 : resumeAt;
+    stopKazumiStream();
+    if (onFail) onFail(reason, at);
+  };
+  // 解碼錯誤先讓 hls.js 修一次，還是壞就換線路
+  const recoverOrFail = (reason) => {
+    if (hls && !recovered) {
+      recovered = true;
+      hls.recoverMediaError();
+    } else fail(reason);
+  };
+  const onError = () => {
+    if (video.error) recoverOrFail(video.error.code === 3 ? "影片解碼失敗" : "影片檔案無法載入");
+  };
+  const play = () =>
+    video.play().catch((e) => {
+      if (e && e.name === "NotAllowedError") waitingUser = true;
+    });
+
+  const timer = setInterval(() => {
+    const now = Date.now();
+    if (waitingUser && !video.paused) waitingUser = false;
+
+    if (!started) {
+      if (waitingUser || document.hidden) since = now; // 背景分頁瀏覽器會延後載入，不計時
+      if (now - since > KAZUMI_START_TIMEOUT_MS) fail("等了很久都沒有畫面");
+      else if (!hinted && now - since > 8000) {
+        hinted = true;
+        showToast("這個片源回應較慢，再等一下；還是沒畫面會自動換線路", "bi-hourglass-split text-warning");
+      }
+      return;
+    }
+    const stuck = !video.paused && !video.ended && video.readyState < 3 && video.currentTime === lastTime;
+    lastTime = video.currentTime;
+    if (!stuck) stuckSince = 0;
+    else if (!stuckSince) stuckSince = now;
+    else if (now - stuckSince > KAZUMI_STALL_TIMEOUT_MS) fail("播到一半卡住");
+  }, 1000);
+
+  stopKazumiWatch = stop;
+  video.addEventListener("loadedmetadata", onMeta, { once: true });
+  video.addEventListener("loadeddata", onData, { once: true });
+  video.addEventListener("error", onError);
+
+  const playNative = () => {
+    video.src = url;
+    play();
+  };
+  const playHls = (Hls) => {
+    hls = new Hls({ ...KAZUMI_HLS_CONFIG, startPosition: resumeAt > 0 ? resumeAt : -1 });
+    window.kazumiHlsInstance = hls;
+    let reloaded = false;
+    hls.on(Hls.Events.ERROR, (_, d) => {
+      if (!d.fatal) return; // 非致命錯誤 hls.js 會自己重試
+      if (d.type === Hls.ErrorTypes.MEDIA_ERROR) recoverOrFail("影片解碼失敗");
+      else if (started && !reloaded) {
+        reloaded = true;
+        hls.startLoad(); // 播到一半網路斷一下：先原地重試一次
+      } else fail("片源連線失敗");
+    });
+    hls.on(Hls.Events.MANIFEST_PARSED, play);
+    hls.loadSource(url);
+    hls.attachMedia(video);
+  };
+
+  // m3u8 是分段串流格式，要靠 hls.js 轉成瀏覽器能吃的資料；不支援 hls.js 的舊版 Safari 才用原生播放
+  if (url.includes(".m3u8")) {
+    video.removeAttribute("src"); // 等 hls.js 載入時不要讓上一支影片繼續播
+    video.load();
+    loadHlsLibrary().then((Hls) => {
+      if (stopKazumiWatch !== stop) return; // 等待期間已換片或關閉
+      if (Hls && Hls.isSupported()) playHls(Hls);
+      else playNative();
+    });
+  } else playNative();
+}
+
+// 取得某來源裡「片名完全相同」那部作品的各線路集數；片名不同不採用，避免自動換成別部作品
+async function loadKazumiLines(sourceId, title) {
+  const want = bgmNormTitle(title);
+  const find = (list) => (list || []).findIndex((it) => bgmNormTitle(it.title) === want);
+  const st = kazumiState.sources.get(sourceId);
+  let results = (st && st.results) || [];
+  let idx = find(results);
+  if (idx >= 0 && st.episodes && st.episodes[idx]) return groupEpisodesByLine(st.episodes[idx]);
+
+  if (idx < 0) {
+    results = (await window.CustomRules.animeSearch(sourceId, title)).results || [];
+    idx = find(results);
+  }
+  if (idx < 0) return [];
+  const data = await window.CustomRules.animeEpisodes(sourceId, results[idx].detailUrl);
+  return groupEpisodesByLine(data.episodes || []);
+}
+
+// 找下一條還沒試過的線路：先同來源、再其他來源（其他來源同時查，不一個一個等）
+async function findNextKazumiLine() {
+  const { run, ctx, tried, lines } = kazumiFailover;
+  const num = episodeNumberOf(ctx.episode);
+  const all = getKazumiSources().filter((s) => window.CustomRules && window.CustomRules.isCustomSource(s.id));
+  const own = all.filter((s) => s.id === ctx.sourceId);
+  const others = all.filter((s) => s.id !== ctx.sourceId);
+
+  for (const group of [own, others]) {
+    group.forEach((s) => {
+      if (!lines.has(s.id)) lines.set(s.id, loadKazumiLines(s.id, ctx.title).catch(() => []));
+    });
+    for (const s of group) {
+      const found = await lines.get(s.id);
+      if (run !== kazumiFailover.run) return null;
+      for (const g of found) {
+        const ep = g.episodes.find(
+          (e) =>
+            !tried.has(e.playUrl) &&
+            (num !== null ? episodeNumberOf(e) === num : g.episodes.length === 1 || e.title === ctx.episode.title),
+        );
+        if (ep) return { sourceId: s.id, ep, list: g.episodes, label: `${s.name}${found.length > 1 ? ` ${/^\d+$/.test(g.line) ? "線路 " : ""}${g.line}` : ""}` };
+      }
+    }
+  }
+  return null;
+}
+
+// 目前這條播不出來：換下一條；全部試完才顯示提示卡
+async function tryNextKazumiLine(reason) {
+  const { run, ctx, tried } = kazumiFailover;
+  if (!ctx || kazumiFailover.searching === run) return; // 已經在找下一條了
+  kazumiFailover.searching = run;
+  kazumiFailover.reason = reason;
+  const next = tried.size < KAZUMI_MAX_TRIES ? await findNextKazumiLine() : null;
+  if (run !== kazumiFailover.run) return;
+  kazumiFailover.searching = 0;
+
+  if (!next) {
+    showKazumiFailCard(reason);
+    return;
+  }
+  tried.add(next.ep.playUrl);
+  showToast(`${reason}，改試 ${next.label}…`, "bi-arrow-repeat text-warning");
+  await playRuleEpisode(next.sourceId, { title: ctx.title, cover: ctx.cover }, next.ep, next.list, true);
+}
+
+// 播放器上方的「換線路」按鈕。內嵌的第三方播放器黑屏時程式偵測不到（跨網域），要讓使用者自己換；
+// 覺得卡或畫質差也能用。站內播放的會從目前秒數接著播。
+window.switchKazumiLine = function () {
+  if (!kazumiFailover.ctx) {
+    showToast("目前播放的影片沒有其他線路可換", "bi-info-circle text-info");
+    return;
+  }
+  const video = document.getElementById("kazumiVideoPlayer");
+  if (video && video.style.display !== "none" && video.currentTime > 0) kazumiFailover.resumeAt = video.currentTime;
+  if (window.currentKazumiPlayingUrl) kazumiFailover.badUrls.add(normalizeMediaUrl(window.currentKazumiPlayingUrl));
+  tryNextKazumiLine("手動換線路");
+};
+
+// 所有線路都失敗：把原因和可以做的事顯示在播放器中央，不要留一片黑
+function showKazumiFailCard(reason) {
+  const { ctx, tried } = kazumiFailover;
+  const theater = document.getElementById("animePlayerModal");
+  if (!theater || !theater.classList.contains("show")) {
+    showToast(`「${ctx.title}」播不出來：${reason}`, "bi-exclamation-octagon text-danger");
+    return;
+  }
+  stopKazumiStream();
+
+  const video = document.getElementById("kazumiVideoPlayer");
+  if (video) {
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+    video.style.display = "none";
+  }
+  const iframeWrapper = document.getElementById("kazumiIframeWrapper");
+  if (iframeWrapper) iframeWrapper.style.display = "none";
+  const screenCont = document.getElementById("kazumiScreenContainer");
+  if (screenCont) screenCont.classList.add("has-blocked-fallback");
+
+  const card = document.getElementById("kazumiBlockedFallback");
+  if (!card) return;
+  card.style.display = "block";
+  const titleEl = card.querySelector("h5");
+  const msgEl = document.getElementById("kazumiBlockedMessage");
+  const openBtn = document.getElementById("kazumiBlockedOpenTabBtn");
+  if (titleEl) titleEl.textContent = "這一集目前播不出來";
+  if (msgEl)
+    msgEl.textContent = `已試過 ${tried.size} 條線路都失敗（最後一次：${reason}）。可能是片源失效，或目前的網路擋住了影片網站。可以在新分頁開啟原網站，或稍後再試。`;
+  if (openBtn) openBtn.href = ctx.episode.playUrl;
+  renderKazumiSwitchButtons(ctx.sourceId);
+}
 
 // 開啟「動漫劇院」播放器並開始播放。參數：動畫名、集數名、播放器網址、全部集數、目前集物件、封面。
 // 依網址類型選三種播放方式：
@@ -5407,7 +5706,9 @@ function openTheaterWithUrl(
     (currentEp && currentEp.isBlockedIframe) ||
     (playerUrl &&
       playerUrl.includes("lmm85.com") &&
-      !playerUrl.includes("dp.no3acg.com"));
+      !playerUrl.includes("dp.no3acg.com")) ||
+    // AGE 的播放頁與內嵌播放器只准從原站開，內嵌會變空白頁（舊的觀看紀錄裡還存著這種網址）
+    /^https?:\/\/[^/]*(wuzhoupai|agedm)\./i.test(playerUrl || "");
 
   if (modalTitle) {
     // 片名放進可截斷的 span（滑過顯示全名），狀態徽章固定在後面不跟著被截掉
@@ -5449,10 +5750,7 @@ function openTheaterWithUrl(
   if (isBlocked) {
     if (screenCont) screenCont.classList.add("has-blocked-fallback");
 
-    if (window.kazumiHlsInstance) {
-      window.kazumiHlsInstance.destroy();
-      window.kazumiHlsInstance = null;
-    }
+    stopKazumiStream();
 
     if (video) {
       video.pause();
@@ -5489,12 +5787,7 @@ function openTheaterWithUrl(
           : "此番劇來源（lmm85 / 站方安全源）限制在第三方內嵌播放。請點擊下方按鈕在新分頁順暢開啟，或一鍵切換至其他免跳轉來源！";
     }
 
-    showToast(
-      isCustomSource
-        ? "💡 這個自訂來源無法在站內播放，請點擊中央【在新分頁開啟播放】或切換其他源"
-        : "💡 此集來源因站方安全保護無法直接內嵌，請點擊中央【新分頁播放】或切換其他源！",
-      "bi-info-circle-fill text-warning",
-    );
+    tryNextKazumiLine("這條線路不能在站內播放");
   } else if (isDirectVideo) {
     if (screenCont) screenCont.classList.remove("has-blocked-fallback");
 
@@ -5513,52 +5806,17 @@ function openTheaterWithUrl(
 
       video.removeAttribute("controls");
 
-      // m3u8 是分段串流格式，多數瀏覽器不能直接播，要靠 hls.js 把它轉成瀏覽器能吃的資料；
-      // 換集前要先 destroy 舊的 hls 實例，避免記憶體洩漏與兩個串流同時載入。
-      if (playerUrl.includes(".m3u8")) {
-        if (window.Hls && Hls.isSupported()) {
-          if (window.kazumiHlsInstance) {
-            window.kazumiHlsInstance.destroy();
-          }
-
-          const hls = new Hls(KAZUMI_HLS_CONFIG);
-
-          hls.loadSource(playerUrl);
-
-          hls.attachMedia(video);
-          window.kazumiHlsInstance = hls;
-
-          hls.on(Hls.Events.MANIFEST_PARSED, function () {
-            video.play().catch(() => {});
-          });
-        } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
-          video.src = playerUrl;
-          video.currentTime = 0;
-
-          video.play().catch(() => {});
-        } else {
-          video.src = playerUrl;
-          video.currentTime = 0;
-
-          video.play().catch(() => {});
-        }
-      } else {
-        if (window.kazumiHlsInstance) {
-          window.kazumiHlsInstance.destroy();
-          window.kazumiHlsInstance = null;
-        }
-
-        video.src = playerUrl;
-        video.currentTime = 0;
-
-        video.play().catch(() => {});
-      }
+      startKazumiVideo(video, playerUrl, {
+        resumeAt: kazumiFailover.resumeAt,
+        onFail: (reason, at) => {
+          kazumiFailover.badUrls.add(normalizeMediaUrl(playerUrl));
+          kazumiFailover.resumeAt = at;
+          tryNextKazumiLine(reason);
+        },
+      });
     }
   } else {
-    if (window.kazumiHlsInstance) {
-      window.kazumiHlsInstance.destroy();
-      window.kazumiHlsInstance = null;
-    }
+    stopKazumiStream();
 
     if (video) {
       video.pause();
@@ -5695,10 +5953,8 @@ window.searchAnimeFromTheater = function (keyword) {
 
 // 重置動漫劇院為純淨黑底空白待命狀態
 window.resetKazumiTheater = function () {
-  if (window.kazumiHlsInstance) {
-    window.kazumiHlsInstance.destroy();
-    window.kazumiHlsInstance = null;
-  }
+  beginKazumiFailover(null);
+  stopKazumiStream();
 
   const video = document.getElementById("kazumiVideoPlayer");
   const iframe = document.getElementById("kazumiIframePlayer");
@@ -5814,6 +6070,8 @@ window.openKazumiPlayer = function (title = "", src = "") {
     return;
   }
 
+  beginKazumiFailover(null);
+  stopKazumiStream();
   clearTheaterSidePanels(title, "");
   window.currentKazumiPlayingUrl = src;
   window.currentKazumiAnimeTitle = title;
@@ -6260,10 +6518,8 @@ window.closeAnimePlayer = function () {
     cont.classList.remove("fs-controls-hidden", "has-blocked-fallback");
   }
 
-  if (window.kazumiHlsInstance) {
-    window.kazumiHlsInstance.destroy();
-    window.kazumiHlsInstance = null;
-  }
+  beginKazumiFailover(null);
+  stopKazumiStream();
 
   const video = document.getElementById("kazumiVideoPlayer");
   const iframe = document.getElementById("kazumiIframePlayer");
@@ -6374,9 +6630,10 @@ window.quickSwitchKazumiSource = async function (targetSource) {
     }
     if (!st || st.status !== "done" || !st.results.length) throw new Error(`${source.name} 找不到「${title}」`);
 
-    // 2) 第一筆結果的集數（有快取就用快取）
-    const item = st.results[0];
-    let eps = st.episodes && st.episodes[0];
+    // 2) 片名相同的那筆結果的集數（有快取就用快取）；沒有完全相同的才用第一筆
+    const itemIdx = Math.max(0, st.results.findIndex((it) => bgmNormTitle(it.title) === bgmNormTitle(title)));
+    const item = st.results[itemIdx];
+    let eps = st.episodes && st.episodes[itemIdx];
     if (!eps) {
       let data;
       if (window.CustomRules && window.CustomRules.isCustomSource(source.id)) {
@@ -6388,7 +6645,7 @@ window.quickSwitchKazumiSource = async function (targetSource) {
       }
       eps = Array.isArray(data.episodes) ? data.episodes : [];
       if (!st.episodes) st.episodes = {};
-      st.episodes[0] = eps;
+      st.episodes[itemIdx] = eps;
     }
     const groups = groupEpisodesByLine(eps);
     if (!groups.length) throw new Error(`${source.name} 沒有可用的集數`);
@@ -7066,8 +7323,10 @@ window.seekMasterTimeline = function (targetSec) {
   lastSyncVideoTime = sec;
 
   if (isVideoMode) {
+    // 影片的 seeking／seeked 事件也會呼叫這裡（對齊彈幕）。已經在這個秒數就不能再設一次，
+    // 否則又觸發 seeking，變成無限迴圈，跳轉永遠完成不了、畫面卡死
     try {
-      video.currentTime = sec;
+      if (Math.abs(video.currentTime - sec) > 0.01) video.currentTime = sec;
     } catch (e) {}
   } else if (isIframeMode) {
     sendIframePlaybackCommand("seek", sec);
@@ -13445,7 +13704,38 @@ const BGM_SEASON_RE =
  *   (優先完全比對標題) -> 有 Token 就再問 /api/bangumi/collection 取得狀態。
  * 結果存進 window.bangumiSubjectStatusCache，避免重複發 API。
  */
-window.fetchBangumiSubjectStatus = async function (title, typeId = 2) {
+// 來源清單每張卡片都會查、而且每個來源搜完就整個重畫一次，以前搜一部作品會同時送出 40 多個請求，
+// 把 Bangumi 打到變慢或回 503，也佔滿瀏覽器同站的 6 條連線，連播放解析都要排隊。
+// 所以同一個片名查詢中就共用結果，而且同時最多查 BGM_LOOKUP_LIMIT 個。
+const BGM_LOOKUP_LIMIT = 3;
+const bgmLookups = new Map(); // 快取鍵 -> 查詢中的 Promise
+const bgmLookupQueue = [];
+let bgmLookupActive = 0;
+
+function runNextBgmLookup() {
+  if (bgmLookupActive >= BGM_LOOKUP_LIMIT || !bgmLookupQueue.length) return;
+  bgmLookupActive++;
+  bgmLookupQueue.shift()().finally(() => {
+    bgmLookupActive--;
+    runNextBgmLookup();
+  });
+}
+
+window.fetchBangumiSubjectStatus = function (title, typeId = 2) {
+  const key = bgmTitleCacheKey(String(title || "").trim(), typeId);
+  if (!bgmLookups.has(key)) {
+    bgmLookups.set(
+      key,
+      new Promise((resolve) => {
+        bgmLookupQueue.push(() => lookupBangumiSubjectStatus(title, typeId).then(resolve, () => resolve(null)));
+        runNextBgmLookup();
+      }).finally(() => bgmLookups.delete(key)),
+    );
+  }
+  return bgmLookups.get(key);
+};
+
+async function lookupBangumiSubjectStatus(title, typeId) {
   const rawTitle = String(title || "").trim();
   if (!rawTitle) return null;
 
@@ -13583,7 +13873,7 @@ window.fetchBangumiSubjectStatus = async function (title, typeId = 2) {
   }
 
   return null;
-};
+}
 
 // 查詢並把狀態文字顯示在指定 id 的 DOM 元素上（例如播放器標題旁的「在看」）
 window.checkAndRenderBangumiStatus = async function (title, typeId, elementId) {
@@ -14282,6 +14572,11 @@ window.resumeWatchHistory = function (id) {
     !item.playUrl.includes("bilibili") &&
     !item.playUrl.includes("youtube")
   ) {
+    // 存下來的影片網址可能已過期：播不出來時會依片名與集數重新找線路，並從上次的秒數接著播
+    beginKazumiFailover(
+      { sourceId: "", title: item.title, cover: item.cover || "", episode: { title: item.epTitle, playUrl: item.playUrl } },
+      item.currentTime || 0,
+    );
     openTheaterWithUrl(
       item.title,
       item.epTitle,
@@ -14290,16 +14585,6 @@ window.resumeWatchHistory = function (id) {
       null,
       item.cover || "",
     );
-    const video = document.getElementById("kazumiVideoPlayer");
-
-    if (video && item.currentTime > 0) {
-      const onLoaded = () => {
-        video.removeEventListener("loadedmetadata", onLoaded);
-        video.currentTime = item.currentTime;
-      };
-
-      video.addEventListener("loadedmetadata", onLoaded);
-    }
   } else {
     openKazumiPlayer(item.title, item.playUrl);
     const video = document.getElementById("kazumiVideoPlayer");
@@ -15855,6 +16140,16 @@ window.checkDockerStatus = async function (isManual = false) {
     return;
   }
 
+  // 展示站（Render）沒有 Docker，問了一定是 403，只會在 console 多一行紅字；使用者手動按「檢測」才真的去問
+  if (!isManual && window.WLSiteInfo && (await window.WLSiteInfo.get()).ephemeral) {
+    if (badge) {
+      badge.className = "badge bg-secondary rounded-pill";
+      badge.textContent = "無權限";
+    }
+    if (navBadge) navBadge.textContent = "8095";
+    return;
+  }
+
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 2500);
@@ -17389,6 +17684,7 @@ if (window.WLActions) {
     clearNovelHistory: window.clearNovelHistory,
     closeAnimePlayer: window.closeAnimePlayer,
     closeCurrentAnime: window.closeCurrentAnime,
+    switchKazumiLine: window.switchKazumiLine,
     closeCurrentManga: window.closeCurrentManga,
     closeCurrentNovel: window.closeCurrentNovel,
     closeGameToolViewer: window.closeGameToolViewer,

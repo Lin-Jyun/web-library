@@ -2911,7 +2911,7 @@ node server.js</pre>
 
             <div class="d-flex align-items-center gap-2 ms-auto">
               <div
-                class="input-group input-group-sm d-none d-sm-flex wl-w-220"
+                class="input-group input-group-sm d-none d-lg-flex wl-w-220"
               >
                 <input
                   type="text"
@@ -2951,6 +2951,15 @@ node server.js</pre>
               >
                 <i class="bi bi-pause-fill"></i>
                 <span id="danmakuPlayPauseBtnText">暫停</span>
+              </button>
+
+              <button
+                type="button"
+                class="btn btn-sm btn-outline-info rounded-pill px-2"
+                data-on-click="switchKazumiLine"
+                title="黑屏、卡住或畫質不好時，換同一集的其他線路或來源"
+              >
+                <i class="bi bi-signpost-split"></i> <span class="d-none d-lg-inline">換線路</span>
               </button>
 
               <button
@@ -5528,10 +5537,6 @@ node server.js</pre>
     <!-- 尊重系統「減少動態效果」：GSAP 動畫幾乎瞬間完成 -->
     <script src="js/gsap-reduced-motion.js?v=20261217_player"></script>
 
-    <!-- 【第三方 JS，本地 js/vendor/，固定 1.7.4】hls.js：讓 Chrome/Edge 能播放 .m3u8 (HLS) 串流影片，動漫播放器需要 -->
-    <!-- Hls.js for native m3u8 playback in Chrome/Edge -->
-
-    <script src="js/vendor/hls.min.js"></script>
 
     <!-- 【我們自己的 JS】app.js：收藏的新增/編輯/刪除/搜尋/篩選/渲染、登入與個人資料、深色模式、靈動島音樂等主程式；
          acg.js：Bangumi 同步、新番時刻表、Kazumi 播放器與彈幕、漫畫與小說閱讀器；
@@ -5542,7 +5547,7 @@ node server.js</pre>
     <script src="js/site-info.js?v=20261217_player"></script>
     <!-- 階段 6 第 34 項：展示站（Render / EPHEMERAL_DATA）資料清空提醒條 -->
     <script src="js/ephemeral-notice.js?v=20261217_player"></script>
-    <script src="js/app.js?v=20261223_about"></script>
+    <script src="js/app.js?v=20261223_issue4"></script>
     <script src="js/appearance.js?v=20261217_player"></script>
     <!-- 階段 1：Ctrl+K 全站搜尋 -->
     <script src="js/command-palette.js?v=20261217_player"></script>
@@ -5565,7 +5570,7 @@ node server.js</pre>
     <!-- 階段 4＋6：Web Push（通知權限、站務公告推播開關、裝置管理；Service Worker 是根目錄的 sw.js） -->
     <script src="js/push.js?v=20261217_player"></script>
     <!-- 音樂動態島避開導覽列按鈕（實際量測重疊才移到導覽列下方） -->
-    <script src="js/island-dodge.js?v=20261217_player"></script>
+    <script src="js/island-dodge.js?v=20261223_issue4"></script>
     <!-- 階段 1：自習室（番茄鐘＋白噪音，縮小後計時膠囊在動態島旁） -->
     <script src="js/study-room.js?v=20261217_player"></script>
     <!-- 階段 1＋6：新手導覽（driver.js 只在要跑導覽時才動態載入） -->

@@ -673,6 +673,9 @@
                         <button type="button" class="btn btn-sm btn-outline-warning rounded-pill px-2 flex-shrink-0" id="danmakuPlayPauseBtn" data-on-click="toggleMasterPlayPause" title="暫停/繼續影片與彈幕 (快捷鍵: 空白鍵 Space)">
                             <i class="bi bi-pause-fill"></i> <span id="danmakuPlayPauseBtnText" class="d-none d-md-inline">暫停</span>
                         </button>
+                        <button type="button" class="btn btn-sm btn-outline-info rounded-pill px-2 flex-shrink-0" data-on-click="switchKazumiLine" title="黑屏、卡住或畫質不好時，換同一集的其他線路或來源">
+                            <i class="bi bi-signpost-split"></i> <span class="d-none d-lg-inline">換線路</span>
+                        </button>
                         <button type="button" class="btn btn-sm btn-outline-info rounded-pill px-2 flex-shrink-0" id="openExternalPlayerBtn" data-on-click="openCurrentInNewTab" title="在新分頁另開此播放器頁面 (解決站方禁止內嵌限制)">
                             <i class="bi bi-box-arrow-up-right"></i> <span class="d-none d-lg-inline">新分頁播放</span>
                         </button>
@@ -1544,7 +1547,7 @@
     <script src="js/site-info.js?v=20261217_player"></script>
     <!-- 階段 6 第 34 項：展示站（Render / EPHEMERAL_DATA）資料清空提醒條 -->
     <script src="js/ephemeral-notice.js?v=20261217_player"></script>
-    <script src="js/app.js?v=20261223_about"></script>
+    <script src="js/app.js?v=20261223_issue4"></script>
     <script src="js/appearance.js?v=20261217_player"></script>
     <!-- 階段 1：繼續閱讀資料（getRecentReading，ACG 頁的 Ctrl+K 也用）與 Ctrl+K 全站搜尋 -->
     <script src="js/continue-reading.js?v=20261217_player"></script>
@@ -1566,7 +1569,7 @@
     <!-- 階段 4＋6：Web Push（通知權限、站務公告推播開關、裝置管理；Service Worker 是根目錄的 sw.js） -->
     <script src="js/push.js?v=20261217_player"></script>
     <!-- 音樂動態島避開導覽列按鈕（實際量測重疊才移到導覽列下方） -->
-    <script src="js/island-dodge.js?v=20261217_player"></script>
+    <script src="js/island-dodge.js?v=20261223_issue4"></script>
     <!-- 階段 1：自習室（番茄鐘＋白噪音，縮小後計時膠囊在動態島旁） -->
     <script src="js/study-room.js?v=20261217_player"></script>
     <!-- 階段 1＋6：新手導覽（driver.js 只在要跑導覽時才動態載入） -->
