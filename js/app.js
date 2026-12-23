@@ -16665,7 +16665,7 @@ const FLOATING_PAGE_META = [
     { badge: 'Chapter 01', title: '📖 本站緣起與設計初衷' },
     { badge: 'Chapter 02', title: '🚀 全端架構與重大版本演進歷程' },
     { badge: 'Chapter 03', title: '🧩 核心功能架構與開源生態整合' },
-    { badge: 'Chapter 04', title: '🔮 未來版本展望與規劃藍圖 (Roadmap)' },
+    { badge: 'Chapter 04', title: '🐾 AI 館員桌寵與未來規劃' },
     { badge: 'Chapter 05', title: '🖥️ 在自己電腦架設' }
 ];
 

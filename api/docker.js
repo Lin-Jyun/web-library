@@ -271,7 +271,7 @@ async function handleDockerRoute(req, res) {
                 running: true,
                 inContainer: true,
                 status: '容器運行中 (In Docker)',
-                details: '當前 Web Library 服務正於 Docker 容器內部獨立運行 (Node.js 20 Alpine)。'
+                details: '當前 Web Library 服務正於 Docker 容器內部獨立運行 (Node.js 24 Alpine)。'
             }));
         }
 

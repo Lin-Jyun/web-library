@@ -1557,13 +1557,29 @@
                     <h3 class="fw-black text-dark mt-1 wl-book-heading">全端架構與重大版本演進歷程</h3>
                   </div>
                   <div class="timeline-clean">
+                    <!-- v5.0 AI 館員與桌寵 -->
+                    <div class="p-3 bg-light rounded-3 mb-3 border">
+                      <div class="d-flex align-items-center justify-content-between mb-1">
+                        <span class="badge bg-danger fw-bold">v5.0 AI 館員與桌寵</span>
+                        <small class="text-muted">現行版本</small>
+                      </div>
+                      <p class="small text-secondary mb-0">8 位 Q 版 AI 桌寵依選用的模型登場，可以「問這一本」或「問整個書架」；全站改用嚴格版 CSP、依 OWASP ZAP 掃描補強安全標頭，並升級到 Node.js 24。</p>
+                    </div>
+                    <!-- v4.0 3D 書架與訂閱追更 -->
+                    <div class="p-3 bg-light rounded-3 mb-3 border">
+                      <div class="d-flex align-items-center justify-content-between mb-1">
+                        <span class="badge bg-warning text-dark fw-bold">v4.0 3D 書架與訂閱追更</span>
+                        <small class="text-muted">圖書館改版</small>
+                      </div>
+                      <p class="small text-secondary mb-0">書籤變成可以抽出翻開的 3D 書本，加入積讀書塔、動畫盒與四種色系；新增訂閱追更與 Web Push 推播、學習站內容包、主題書架與公開書架、AI 摘要、自習室與新手導覽。</p>
+                    </div>
                     <!-- v3.0 全端容器化與現代化旗艦 -->
                     <div class="p-3 bg-light rounded-3 mb-3 border">
                       <div class="d-flex align-items-center justify-content-between mb-1">
                         <span class="badge bg-primary fw-bold">v3.0 Docker 全端容器化與沉浸旗艦</span>
-                        <small class="text-muted">現行旗艦版本</small>
+                        <small class="text-muted">容器化部署</small>
                       </div>
-                      <p class="small text-secondary mb-0">全站全面容器化隔離部署 (Node.js 20 Alpine)，支援個人化頭像上傳、完整深色暗夜主題、React Bits 雙色光暈卡片與 3D 飄浮立體書頁動態。</p>
+                      <p class="small text-secondary mb-0">全站全面容器化隔離部署，支援個人化頭像上傳、完整深色暗夜主題、React Bits 雙色光暈卡片與 3D 飄浮立體書頁動態。</p>
                     </div>
                     <!-- v2.0 影音漫讀跨界生態 -->
                     <div class="p-3 bg-light rounded-3 mb-3 border">
@@ -1637,36 +1653,119 @@
                           <img src="images/docker_logo.png" alt="Docker Logo" class="shadow-sm wl-book-logo-26">
                           <h6 class="fw-bold mb-0 text-dark">Docker 沙盒容器化</h6>
                         </div>
-                        <p class="text-muted small mb-3 flex-grow-1">跨平台一鍵編譯部署，安全隔離環境與本機 accounts.json 持久化。</p>
+                        <p class="text-muted small mb-3 flex-grow-1">跨平台一鍵編譯部署，安全隔離環境；資料存在 NeDB 資料庫與 Docker volume，重建容器也不會不見。</p>
                         <a href="https://www.docker.com" target="_blank" rel="noopener noreferrer" class="btn btn-outline-info btn-sm rounded-pill w-100 fw-semibold">
                           <i class="bi bi-box-arrow-up-right me-1"></i> 前往 Docker 官方網站
                         </a>
                       </div>
                     </div>
+                    <!-- 5. three.js 3D 互動 -->
+                    <div class="col-md-6">
+                      <div class="p-3.5 bg-light rounded-3 border h-100 d-flex flex-column">
+                        <div class="d-flex align-items-center gap-2 mb-2">
+                          <i class="bi bi-box fs-4 text-primary" aria-hidden="true"></i>
+                          <h6 class="fw-bold mb-0 text-dark">three.js 3D 互動</h6>
+                        </div>
+                        <p class="text-muted small mb-3 flex-grow-1">抽書開書、積讀書塔與動畫 BD／DVD 盒；第一次用到才載入，不支援時自動改用 2D。</p>
+                        <a href="https://threejs.org" target="_blank" rel="noopener noreferrer" class="btn btn-outline-primary btn-sm rounded-pill w-100 fw-semibold">
+                          <i class="bi bi-box-arrow-up-right me-1"></i> 前往 three.js 官方網站
+                        </a>
+                      </div>
+                    </div>
+                    <!-- 6. Vue 3 元件 -->
+                    <div class="col-md-6">
+                      <div class="p-3.5 bg-light rounded-3 border h-100 d-flex flex-column">
+                        <div class="d-flex align-items-center gap-2 mb-2">
+                          <i class="bi bi-code-slash fs-4 text-primary" aria-hidden="true"></i>
+                          <h6 class="fw-bold mb-0 text-dark">Vue 3 元件</h6>
+                        </div>
+                        <p class="text-muted small mb-3 flex-grow-1">學習站與遊戲專區的介面，模板預先編譯，符合嚴格版 CSP。</p>
+                        <a href="https://vuejs.org" target="_blank" rel="noopener noreferrer" class="btn btn-outline-primary btn-sm rounded-pill w-100 fw-semibold">
+                          <i class="bi bi-box-arrow-up-right me-1"></i> 前往 Vue 官方網站
+                        </a>
+                      </div>
+                    </div>
+                    <!-- 7. GSAP 動畫 -->
+                    <div class="col-md-6">
+                      <div class="p-3.5 bg-light rounded-3 border h-100 d-flex flex-column">
+                        <div class="d-flex align-items-center gap-2 mb-2">
+                          <i class="bi bi-magic fs-4 text-primary" aria-hidden="true"></i>
+                          <h6 class="fw-bold mb-0 text-dark">GSAP 動畫</h6>
+                        </div>
+                        <p class="text-muted small mb-3 flex-grow-1">捲動進場、書架上架與這本書的翻頁動畫；系統設定減少動態時會收斂。</p>
+                        <a href="https://gsap.com" target="_blank" rel="noopener noreferrer" class="btn btn-outline-primary btn-sm rounded-pill w-100 fw-semibold">
+                          <i class="bi bi-box-arrow-up-right me-1"></i> 前往 GSAP 官方網站
+                        </a>
+                      </div>
+                    </div>
+                    <!-- 8. AI 供應商 -->
+                    <div class="col-md-6">
+                      <div class="p-3.5 bg-light rounded-3 border h-100 d-flex flex-column">
+                        <div class="d-flex align-items-center gap-2 mb-2">
+                          <i class="bi bi-stars fs-4 text-primary" aria-hidden="true"></i>
+                          <h6 class="fw-bold mb-0 text-dark">AI 供應商</h6>
+                        </div>
+                        <p class="text-muted small mb-3 flex-grow-1">AI 摘要、AI 解說與 AI 館員可用 Gemini、OpenAI、Claude、OpenCode Go；自己架設時站長還能用本機 Ollama。金鑰由使用者自備並加密存放。</p>
+                      </div>
+                    </div>
                   </div>
                 </div>
 
-                <!-- 第 4 頁：未來更新規劃路線圖 -->
+                <!-- 第 4 頁：AI 館員桌寵（已完成）與未來規劃 -->
                 <div class="about-page-content d-none" id="bookPage4">
                   <div class="mb-4">
-                    <span class="text-warning fw-bold fs-6">Future Vision</span>
-                    <h3 class="fw-black text-dark mt-1 wl-book-heading">未來版本展望與規劃藍圖 (Roadmap)</h3>
+                    <span class="text-warning fw-bold fs-6">AI Librarian & Roadmap</span>
+                    <h3 class="fw-black text-dark mt-1 wl-book-heading">AI 館員桌寵與未來規劃</h3>
                   </div>
-                  <div class="p-4 bg-light rounded-3 border text-dark">
-                    <h6 class="fw-bold text-primary mb-2"><i class="bi bi-chat-heart"></i> AI 館員助手：</h6>
-                    <ul class="text-muted small ps-3 mb-3 wl-lh-20">
-                      <li><strong>問這一本：</strong>在閱覽檯直接對正在看的文章提問，例如「作者的結論是什麼？」。</li>
-                      <li><strong>問整個書架：</strong>用書籤的標題、標籤和 AI 摘要找出相關的書，例如「我收過哪些講 Vue 效能的文章？」，回答附上引用書籤的連結。</li>
-                      <li>沿用現有的 AI 設定（自己的 API key、Gemini／OpenAI／Claude／OpenCode Go／Ollama），不需要另外設定。</li>
-                      <li>第一版只回答問題、不會改動你的資料；對話紀錄只留在這個瀏覽器分頁。</li>
-                      <li>之後再考慮：網站操作說明、回覆逐字顯示、經你確認後代為整理書架（例如批次加標籤）。</li>
+                  <div class="p-3 bg-light rounded-3 border text-dark mb-3">
+                    <h6 class="fw-bold text-primary mb-2"><i class="bi bi-check-circle-fill text-success"></i> 已完成：AI 館員與 8 位 Q 版桌寵</h6>
+                    <p class="text-muted small mb-2">登入並在「AI 摘要設定」填入自己的 API key 後，畫面右下角會依你選的模型出現對應的一位；訪客或還沒設定時不會出現，先在這裡認識她們：</p>
+                    <div class="row g-2 mb-3">
+                      <div class="col-6 col-sm-3 text-center">
+                        <img src="images/mascot/claude/idle.webp" alt="Claude 娘" width="256" height="256" class="img-fluid" loading="lazy">
+                        <div class="small text-dark">Claude 娘</div>
+                      </div>
+                      <div class="col-6 col-sm-3 text-center">
+                        <img src="images/mascot/gpt/idle.webp" alt="GPT 娘" width="256" height="256" class="img-fluid" loading="lazy">
+                        <div class="small text-dark">GPT 娘</div>
+                      </div>
+                      <div class="col-6 col-sm-3 text-center">
+                        <img src="images/mascot/gemini/idle.webp" alt="Gemini 娘" width="256" height="256" class="img-fluid" loading="lazy">
+                        <div class="small text-dark">Gemini 娘</div>
+                      </div>
+                      <div class="col-6 col-sm-3 text-center">
+                        <img src="images/mascot/deepseek/idle.webp" alt="大肥魚（DeepSeek）" width="256" height="256" class="img-fluid" loading="lazy">
+                        <div class="small text-dark">大肥魚（DeepSeek）</div>
+                      </div>
+                      <div class="col-6 col-sm-3 text-center">
+                        <img src="images/mascot/qwen/idle.webp" alt="千問大小姐（Qwen）" width="256" height="256" class="img-fluid" loading="lazy">
+                        <div class="small text-dark">千問大小姐（Qwen）</div>
+                      </div>
+                      <div class="col-6 col-sm-3 text-center">
+                        <img src="images/mascot/glm/idle.webp" alt="智譜娘（GLM）" width="256" height="256" class="img-fluid" loading="lazy">
+                        <div class="small text-dark">智譜娘（GLM）</div>
+                      </div>
+                      <div class="col-6 col-sm-3 text-center">
+                        <img src="images/mascot/hunyuan/idle.webp" alt="混元娘（Hunyuan）" width="256" height="256" class="img-fluid" loading="lazy">
+                        <div class="small text-dark">混元娘（Hunyuan）</div>
+                      </div>
+                      <div class="col-6 col-sm-3 text-center">
+                        <img src="images/mascot/minimax/idle.webp" alt="MiniMax 娘" width="256" height="256" class="img-fluid" loading="lazy">
+                        <div class="small text-dark">MiniMax 娘</div>
+                      </div>
+                    </div>
+                    <ul class="text-muted small ps-3 mb-0 wl-lh-20">
+                      <li><strong>問這一本／問整個書架：</strong>針對正在看的書提問，或從收藏裡找出相關的書，回答附上書籤連結。</li>
+                      <li>只回答問題、不會改動你的資料；對話紀錄只留在這個瀏覽器分頁。</li>
+                      <li>表情會隨狀態變化，放著不動還有待機彩蛋；可以拖曳、調整大小、縮小或隱藏，站長可以整站關閉。</li>
                     </ul>
-                    <h6 class="fw-bold text-primary mb-2"><i class="bi bi-emoji-smile"></i> 2D 桌寵（AI 娘）：</h6>
-                    <ul class="text-muted small ps-3 mb-3 wl-lh-20">
-                      <li>畫面角落的 2D 看板娘，作為 AI 助手的入口，回答時用對話泡泡顯示。</li>
-                      <li><strong>跟著你選的 AI 換角色：</strong>Claude 娘、GPT 娘、Gemini 娘、大肥魚（DeepSeek）、千問大小姐（Qwen）、智譜娘（GLM）、混元娘（Hunyuan）、MiniMax 娘，共 8 位 Q 版 AI 娘；訪客或尚未設定可用 AI 時不載入桌寵。</li>
-                      <li>表情會隨狀態變化：待機（呼吸、眨眼）、聆聽、思考（等待回覆時）、說話、開心、困擾。</li>
-                      <li>可以拖曳位置、縮小或關閉；系統設定「減少動態效果」時不做大動作；站長可以整站關閉。</li>
+                  </div>
+                  <div class="p-3 bg-light rounded-3 border text-dark">
+                    <h6 class="fw-bold text-primary mb-2"><i class="bi bi-signpost-2"></i> 未來規劃：</h6>
+                    <ul class="text-muted small ps-3 mb-2 wl-lh-20">
+                      <li>AI 館員回答網站操作問題。</li>
+                      <li>回覆逐字顯示。</li>
+                      <li>經你確認後代為整理書架（例如批次加標籤）。</li>
                     </ul>
                     <p class="text-muted small mb-0"><i class="bi bi-lightbulb"></i> 歡迎隨時提出寶貴回饋與新功能點子！</p>
                   </div>
@@ -1679,7 +1778,7 @@
                   </div>
                   <div class="p-3 bg-light rounded-3 border text-dark mb-3">
                     <h6 class="fw-bold text-primary mb-2"><i class="bi bi-terminal"></i> 方式一：用 Node.js（最簡單，預設 8090）</h6>
-                    <p class="small text-muted mb-2">先安裝 Node.js 20 以上與 git，然後在終端機執行：</p>
+                    <p class="small text-muted mb-2">先安裝 Node.js 24.24.0 以上與 git，然後在終端機執行：</p>
 <pre class="small bg-dark text-light rounded-2 p-2 mb-2 wl-pre-wrap">git clone <span data-wl-repo-git>&lt;GitHub 倉庫網址&gt;</span>
 cd web-library
 npm install
@@ -5443,7 +5542,7 @@ node server.js</pre>
     <script src="js/site-info.js?v=20261217_player"></script>
     <!-- 階段 6 第 34 項：展示站（Render / EPHEMERAL_DATA）資料清空提醒條 -->
     <script src="js/ephemeral-notice.js?v=20261217_player"></script>
-    <script src="js/app.js?v=20261219_vue"></script>
+    <script src="js/app.js?v=20261223_about"></script>
     <script src="js/appearance.js?v=20261217_player"></script>
     <!-- 階段 1：Ctrl+K 全站搜尋 -->
     <script src="js/command-palette.js?v=20261217_player"></script>

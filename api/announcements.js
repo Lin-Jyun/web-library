@@ -25,7 +25,7 @@ const VALID_TYPES = new Set(['feature', 'fix', 'deploy']);
 const MAX_ITEMS = 50;
 const PUSH_DELAY_MS = 4000;
 // 上游公告：官方部署倉庫的 announcements.json；自架者可用 UPSTREAM_ANNOUNCEMENTS_URL 改網址或填 off 關閉
-const DEFAULT_UPSTREAM_URL = 'https://raw.githubusercontent.com/agm129134-bit/web-library/main/announcements.json';
+const DEFAULT_UPSTREAM_URL = 'https://raw.githubusercontent.com/Lin-Jyun/web-library/main/announcements.json';
 const UPSTREAM_INTERVAL_MS = 60 * 60 * 1000;
 const UPSTREAM_MAX_BYTES = 256 * 1024;
 
