@@ -36,6 +36,14 @@ if (!fs.existsSync(path.join(TARGET, ".git"))) {
   process.exit(1);
 }
 
+// 功能與設計介紹直接取自主 README 的 shared 區塊，兩個倉庫的說明才不會不一致
+const shared = fs.readFileSync(path.join(ROOT, "README.md"), "utf8").replace(/\r\n/g, "\n")
+  .match(/<!-- shared:start[^\n]*-->\n([\s\S]*?)\n<!-- shared:end -->/);
+if (!shared) {
+  console.error("README.md 找不到 shared:start／shared:end 區塊");
+  process.exit(1);
+}
+
 // 2. 清掉部署倉庫裡除了 .git 以外的舊檔案，再複製
 for (const name of fs.readdirSync(TARGET)) {
   if (name === ".git") continue;
@@ -85,6 +93,10 @@ fs.writeFileSync(path.join(TARGET, "README.md"), `# Web Library 個人網頁收�
 書籤圖書館＋ACG 影音漫讀專區＋學習站內容包＋訂閱追更與 Web Push 推播。Node.js 原生 http 伺服器＋NeDB，前端不用打包工具。
 
 部署方式有三種：本機 \`node server.js\`、自己電腦上的 Docker、Render 免費方案。三種用的是同一份程式碼，差別只在環境變數。
+
+${shared[1]}
+
+---
 
 ## 快速設定：\`node scripts/setup-env.js\`
 

@@ -2,9 +2,9 @@
 // tour.js — 階段 6（第 1、2c、9、32 項）完整新手導覽（driver.js 1.14.0 本地 vendor）
 // ----------------------------------------------------------------
 // 什麼時候出現：
-//   - 登入者：帳號的 tourSeen 小於目前導覽版本 TOUR_VERSION（3）時，第一次進主頁自動開始。
+//   - 登入者：帳號的 tourSeen 小於目前導覽版本 TOUR_VERSION（4）時，第一次進主頁自動開始。
 //   - 訪客：每個分頁第一次進主頁時，右下角出現一張小卡問「要不要看導覽？」，不直接跳出整套。
-//   - 隨時可從個人選單「新手導覽」、Ctrl+K，或在 ACG 頁點擊導覽按鈕重看（依目前頁面自動切換主頁／ACG 專屬教學）。
+//   - 隨時可重看：主頁用個人選單「新手導覽」或 Ctrl+K，ACG 頁用導覽列的「ACG 導覽」按鈕。
 // 看完或略過都會記下來：登入者寫回帳號（POST /api/user/profile { tourSeen }），訪客寫 localStorage（重開分頁不再問）。
 // driver.js 只在真的要跑導覽時才載入（平常不多下載任何東西）。
 // 對外介面：window.WebLibraryTour = { start(force), startAcgTour(), version }
@@ -12,7 +12,7 @@
 (function () {
   "use strict";
 
-  const TOUR_VERSION = 3;
+  const TOUR_VERSION = 4;
   const GUEST_SEEN_KEY = "web_library_tour_seen";
   const ASKED_KEY = "web_library_tour_asked";
 
@@ -100,7 +100,7 @@
       // 階段 6 第 32 項：不框元素、置中顯示，先說明整個網站的用途
       el: null,
       title: "歡迎來到 Web Library（網頁收藏圖書館）",
-      text: "把常用網頁收進個人圖書館，排成可 3D 翻閱的書架，支援站內閱讀與 AI 摘要。\n• ACG 專區：動畫播放、漫畫與小說閱覽、每週放送與 Bangumi 同步\n• 學習站：管理教學內容包、開啟自習室番茄鐘與白噪音\n• 篡改猴插件：逛任何網頁都能一鍵收藏或記事，自動同步回書架",
+      text: "把常用網頁收進個人圖書館，排成可 3D 翻閱的書架，支援站內閱讀、AI 摘要與 AI 館員問答。\n• ACG 專區：動畫播放、漫畫與小說閱覽、遊戲專區、每週放送與 Bangumi 同步\n• 學習站：管理教學內容包、開啟自習室番茄鐘與白噪音\n• 篡改猴插件：逛任何網頁都能一鍵收藏或記事，自動同步回書架",
     },
     {
       el: () => document.querySelector('[data-section-id="search"]'),
@@ -110,7 +110,7 @@
     {
       el: () => document.querySelector('a[href*="tampermonkey"], #tampermonkeyInstallBtn, [title*="篡改猴"]'),
       title: "篡改猴（Tampermonkey）一鍵收藏插件",
-      text: "這是一支瀏覽器擴充腳本：先在瀏覽器安裝「Tampermonkey（篡改猴）」擴充功能，再點這顆按鈕就會自動安裝本站腳本。裝好後你在任何網站（含 YouTube／Bilibili／一般網頁）右下角都會出現懸浮按鈕，按一下即可抓標題、封面並同步收進圖書館，免手動複製貼上！",
+      text: "這是一支瀏覽器擴充腳本：先在瀏覽器安裝「Tampermonkey（篡改猴）」擴充功能，再點這顆按鈕打開安裝說明，按裡面的「檢視 / 下載 Userscript 腳本代碼」安裝本站腳本。裝好後在任何網站按懸浮按鈕或 Alt+B，就會自動抓標題與封面收進圖書館；按 Alt+N 可以隨手記事，還能附上畫面截圖。",
     },
     {
       el: () => document.getElementById("dynamicIsland"),
@@ -125,17 +125,24 @@
     {
       el: () => document.getElementById("navStudyRoomBtn"),
       title: "自習室（番茄鐘＋白噪音）",
-      text: "主頁獨立快速入口！點開可設定專注／休息時間、挑選雨聲或咖啡館等白噪音，也能縮小成動態島旁的計時膠囊，邊逛網站邊保持專注。個人選單與 Ctrl+K 同樣可以啟動。",
+      text: "主頁獨立快速入口！點開可設定專注／休息時間、挑選白噪音、粉紅噪音或棕噪音，也能縮小成動態島旁的計時膠囊，邊逛網站邊保持專注。個人選單與 Ctrl+K 同樣可以啟動。",
     },
     {
       el: () => document.getElementById("notifBellBtn"),
       title: "通知鈴鐺、訂閱資料夾與 Web Push 推播",
-      text: "點鈴鐺可看「新書到館」未讀通知（網站 RSS／動畫新集／漫畫與小說新章），並進入「訂閱資料夾」管理追更來源與手動檢查更新。裡面也整合了 Web Push 通知權限設定，開啟後就算關掉分頁也能在系統通知收到新書到館提醒。",
+      text: "點鈴鐺可看「新書到館」未讀通知（網站 RSS／動畫新集／漫畫與小說新章），「站務」分頁則是本站的新功能與修正公告（訪客也看得到）。登入後可進入「訂閱資料夾」管理追更來源、手動檢查更新，並開啟 Web Push 推播，關掉分頁也能收到新書到館提醒。",
     },
     {
       el: () => document.getElementById("userMenuBtn"),
-      title: "個人選單：外觀、AI 摘要、公開書架與書籤匯入",
-      text: "展開個人選單可進入：(1)「外觀與版面」切換四色系（oak／walnut／birch／classic）、深淺色與拖曳調整主頁區塊順序；(2)「AI 摘要設定」輸入自己的 Gemini／OpenAI／Claude／OpenCode Go／Ollama 金鑰（AES-GCM 加密存放）；(3)「公開書架設定」選擇要公開的分類並產生 shelf.html 唯讀分享連結（筆記永不公開）；(4)「匯入書籤」支援瀏覽器書籤 HTML 與本站 JSON 先預覽去重再確認匯入。",
+      title: "個人選單：外觀、公開書架、匯入與備份",
+      text: "展開個人選單可進入：(1)「外觀與版面」切換四色系（oak／walnut／birch／classic）、深淺色與拖曳調整主頁區塊順序。新帳號預設是 classic 卡片風格，換成前三種才會出現 3D 書架；(2)「公開書架設定」選擇要公開的分類並產生 shelf.html 唯讀分享連結（筆記永不公開）；(3)「匯入書籤」支援瀏覽器書籤 HTML 與本站 JSON，先預覽去重再確認匯入；(4)「完整帳號備份」把書籤、書架、紀錄與設定打包成一個檔案，之後可整份還原。",
+    },
+    {
+      // 階段 7：桌寵在畫面上就框桌寵；訪客、還沒設定 AI 或已隱藏時沒有桌寵可框，改成置中說明怎麼讓她出現
+      centerIfMissing: true,
+      el: () => document.querySelector("#aiMascotRoot .wl-mascot-stage"),
+      title: "AI 摘要與 AI 館員桌寵",
+      text: "登入後到個人選單「AI 摘要設定」填入自己的 Gemini／OpenAI／Claude／OpenCode Go 金鑰（加密存放），就能使用：\n• AI 摘要：替收藏的文章整理重點；動畫、漫畫與影片則是「AI 解說」\n• AI 館員桌寵：依你選的模型出現 8 位 Q 版 AI 娘之一，點她可以「問這一本」或「問整個書架」，回答會附上書籤連結\n桌寵可以拖曳、縮小、調整大小或隱藏，表情會跟著狀態變化。訪客和還沒設定金鑰時不會出現。",
     },
     {
       el: () => document.getElementById("btnOpenThemeShelves") || document.querySelector('[data-section-id="toolbar"]'),
@@ -162,7 +169,7 @@
       needsBookmarks: true,
       el: () => document.getElementById("bookmarkContainer"),
       title: "3D 抽書開書與站內閱讀模式",
-      text: "在書架上點任一本書脊（或用方向鍵挑書、按 Enter），書會以 3D 動畫從層板抽出並翻開，顯示封面、備註、操作按鈕、自動擷取的內容摘要（非 AI）與「AI 摘要」按鈕；沒有 WebGL 或開了減少動態時改用 2D。按 Esc、× 或點外面闔上書。點「站內開啟」可在頁內用安全 iframe 或純文字「閱讀模式」直接看文章。",
+      text: "在書架上點任一本書脊（或用方向鍵挑書、按 Enter），書會以 3D 動畫從層板抽出並翻開，顯示封面、備註、操作按鈕、自動擷取的內容摘要（非 AI）與「AI 摘要」按鈕；沒有 WebGL 或開了減少動態時改用 2D。卡片與清單檢視按書本圖示也能打開同一個書頁。按 Esc、× 或點外面闔上書。點「站內開啟」可在頁內用安全 iframe 或純文字「閱讀模式」直接看文章。",
     },
     {
       // 只在書架配色、桌機看得到閱覽檯時出現（看不到的步驟 buildSteps 會自動略過）
@@ -179,7 +186,7 @@
     {
       el: () => document.querySelector('[data-section-id="acg-entry"]'),
       title: "進入 ACG 專區（接著看 ACG 導覽）",
-      text: "動畫劇院、條漫、小說、遊戲專區與 3D 動畫 BD／DVD 盒都在裡面！進入 ACG 專區後，點擊頂部導覽列的「ACG 導覽」或按 Ctrl+K 執行新手導覽，即可一步一步學會如何從 KazumiRules 倉庫匯入與更新動畫規則。",
+      text: "動畫劇院、條漫、小說、遊戲專區與 3D 動畫 BD／DVD 盒都在裡面！進入 ACG 專區後，點擊頂部導覽列的「ACG 導覽」，即可一步一步學會如何從 KazumiRules 倉庫匯入與更新動畫規則。",
     },
   ];
 
@@ -188,7 +195,12 @@
     {
       el: () => document.getElementById("acgTodayCarousel"),
       title: "ACG 專區與今日放送焦點",
-      text: "這裡即時同步 Bangumi 今日新番輪播與每週放送時刻表；若 Bangumi 暫時斷線，上方會顯示清楚的失效橫幅或快取時間並附「重試」按鈕，不再默默顯示過期清單。",
+      text: "這裡即時同步 Bangumi 今日新番輪播與每週放送時刻表；若 Bangumi 暫時斷線，上方會顯示清楚的失效橫幅或快取時間並附「重試」按鈕，不再默默顯示過期清單。每部作品都能找播放來源、收藏至圖書館，設定 AI 金鑰後還能按「AI 解說」。",
+    },
+    {
+      el: () => document.getElementById("acgFeaturesSection"),
+      title: "四大功能：動畫、條漫、小說與遊戲",
+      text: "• 動漫劇院：站內播放動畫、Bilibili 與 YouTube，支援彈幕與選集\n• 條漫閱覽器：垂直連續捲動看漫畫，記住看到哪一話\n• 小說閱讀器：搜尋日本小說網站，或上傳自己的 EPUB／TXT\n• 遊戲專區：攻略 Wiki、工具與小遊戲，也能新增自己的卡片\n漫畫與小說可收進 3D 立體書架，拖到右下角垃圾桶就能移除。",
     },
     {
       el: () => document.getElementById("btnAcgTabAnimeBox"),
@@ -209,7 +221,7 @@
     {
       el: () => document.getElementById("bangumiWeekdayTabs"),
       title: "每週放送表與動漫劇院播放器",
-      text: "點週一～週日查看每日新番，點作品即可透過你匯入的 KazumiRules 來源搜尋播放；播放器下方常駐進度與音量控制列、支援彈幕與全螢幕，從歷史切換不同作品時也會自動刷新右側選集與彈幕清單。",
+      text: "點週一～週日查看每日新番，點作品即可透過你匯入的 KazumiRules 來源搜尋播放；播放器下方常駐進度與音量控制列、支援彈幕與全螢幕，從歷史切換不同作品時也會自動刷新右側選集與彈幕清單。看過的作品會留在上方「最近觀看歷史紀錄」，隨時接續播放。",
     },
   ];
 
@@ -222,6 +234,7 @@
       if (s.needsBookmarks && empty) return;
       if (!s.el) { out.push({ popover: { title: s.title, description: s.text } }); return; }
       const el = s.el();
+      if (s.centerIfMissing && !visible(el)) { out.push({ popover: { title: s.title, description: s.text } }); return; }
       if (!visible(el) || usedEls.has(el)) return;
       usedEls.add(el);
       const step = { element: el, popover: { title: s.title, description: s.text } };
