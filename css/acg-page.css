@@ -24,7 +24,8 @@
     height: 100%;
     object-fit: cover;
     filter: blur(20px) brightness(0.4);
-    transform: scale(1.1);
+    /* 滾動視差（js/parallax.js）：背景最慢、文字居中、海報最快。放大到 1.6 倍，位移後邊緣才不會露出 */
+    transform: translateY(calc(var(--wl-px, 0) * 120px)) scale(1.6);
 }
 
 .acg-carousel-content {
@@ -45,12 +46,18 @@
     box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6);
     border: 2px solid rgba(255, 255, 255, 0.2);
     flex-shrink: 0;
+    transform: translateY(calc(var(--wl-px, 0) * -80px));
+}
+
+.acg-poster-img + div {
+    transform: translateY(calc(var(--wl-px, 0) * 70px));
 }
 
 @media (max-width: 768px) {
     .acg-carousel-item { height: 480px; }
     .acg-carousel-content { flex-direction: column; text-align: center; padding: 1.5rem; }
-    .acg-poster-img { width: 140px; margin-bottom: 1rem; }
+    .acg-poster-img { width: 140px; margin-bottom: 1rem; transform: translateY(calc(var(--wl-px, 0) * -40px)); }
+    .acg-poster-img + div { transform: translateY(calc(var(--wl-px, 0) * 30px)); }
 }
 @media (max-width: 575.98px) {
     /* 手機：指示點會壓到按鈕，改靠左右箭頭切換；品牌徽章收起讓漢堡選單留在同一列 */

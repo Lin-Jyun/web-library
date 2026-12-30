@@ -9495,3 +9495,53 @@ body.wl-has-ephemeral-notice { flex-direction: column; }
     display: none;
   }
 }
+
+/* ============================================================
+   滾動視差（js/parallax.js，2026-12-30）
+   背景三層圖示由 JS 依捲軸位置移動；頁首元素讀 --wl-px（0＝頁面頂端，1＝該區塊捲出畫面）。
+   沒有 JS 或使用者開「減少動態效果」時 --wl-px 不存在，一律當 0，版面和原本相同。
+   ============================================================ */
+/* 讓 z-index:-1 的視差層疊在 body 背景之上、所有內容之下 */
+body {
+  isolation: isolate;
+}
+
+.wl-parallax {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--accent);
+}
+
+.wl-parallax-layer {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 200%;
+  will-change: transform;
+}
+
+.wl-parallax-layer i {
+  position: absolute;
+  line-height: 1;
+  transform: translate(-50%, -50%) rotate(-12deg);
+}
+
+.wl-parallax-layer i:nth-child(even) {
+  transform: translate(-50%, -50%) rotate(10deg);
+}
+
+.wl-parallax-layer.is-far { font-size: 2.6rem; opacity: 0.2; }
+.wl-parallax-layer.is-mid { font-size: 4.6rem; opacity: 0.2; }
+.wl-parallax-layer.is-near { font-size: 8rem; opacity: 0.15; }
+
+/* 主頁：標題比版面慢、統計圖示比版面快 */
+.masthead-h { transform: translateY(calc(var(--wl-px, 0) * 34px)); }
+.stat-card .stat-icon { transform: translateY(calc(var(--wl-px, 0) * -26px)); }
+
+@media (max-width: 576px) {
+  .wl-parallax-layer.is-far { font-size: 1.7rem; }
+  .wl-parallax-layer.is-mid { font-size: 2.8rem; }
+  .wl-parallax-layer.is-near { font-size: 4.6rem; }
+}

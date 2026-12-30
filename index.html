@@ -52,7 +52,7 @@
     <!-- 【自訂樣式】css/style.css 是我們自己寫的樣式(深色模式、卡片、靈動島、播放器等)；?v= 是版本號，改檔後可強制瀏覽器重抓，避免吃到舊快取 -->
     <!-- Custom Styles -->
 
-    <link rel="stylesheet" href="css/style.css?v=20261230_mobile" />
+    <link rel="stylesheet" href="css/style.css?v=20261230_parallax" />
     <!-- 階段 4：Web Push 通知權限介面樣式 -->
     <link rel="stylesheet" href="css/push.css?v=20261217_player" />
     <link rel="stylesheet" href="css/reading-desk.css?v=20261217_player" />
@@ -5534,6 +5534,8 @@ node server.js</pre>
     <script src="js/vendor/gsap.min.js"></script>
     <script src="js/vendor/ScrollTrigger.min.js"></script>
     <script src="js/scroll-reveal.js?v=20261217_player"></script>
+    <!-- 滾動視差（捲軸連動），用到 scroll-reveal.js 的 ready() -->
+    <script src="js/parallax.js?v=20261230_parallax"></script>
     <!-- 尊重系統「減少動態效果」：GSAP 動畫幾乎瞬間完成 -->
     <script src="js/gsap-reduced-motion.js?v=20261217_player"></script>
 
@@ -5547,7 +5549,7 @@ node server.js</pre>
     <script src="js/site-info.js?v=20261217_player"></script>
     <!-- 階段 6 第 34 項：展示站（Render / EPHEMERAL_DATA）資料清空提醒條 -->
     <script src="js/ephemeral-notice.js?v=20261217_player"></script>
-    <script src="js/app.js?v=20261230_mobile"></script>
+    <script src="js/app.js?v=20261230_parallax"></script>
     <script src="js/appearance.js?v=20261217_player"></script>
     <!-- 階段 1：Ctrl+K 全站搜尋 -->
     <script src="js/command-palette.js?v=20261217_player"></script>

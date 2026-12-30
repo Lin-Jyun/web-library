@@ -322,6 +322,9 @@ async function seamlessNavigateTo(url, isPopState = false) {
     // 更新「目前 SPA 路徑」，讓 popstate 能分辨是換頁還是單純 hash 變更
     window._lastSpaPath = window.location.pathname;
 
+    // 滾動視差：舊頁面的觸發元素已移除，依新頁面重建
+    if (window.WlParallax) window.WlParallax.init();
+
     // 重新初始化新頁面組件
     // （換上來的是新 DOM，舊的事件監聽與動畫都不在了，所以要重跑各頁面的初始化函式；
     //   用 typeof === "function" 檢查是因為這些函式可能定義在別的 js 檔，不一定載入）

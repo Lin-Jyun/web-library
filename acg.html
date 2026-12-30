@@ -30,7 +30,7 @@
     <link href="css/vendor/bootstrap-icons.min.css" rel="stylesheet">
     <!-- 專案自己的全站樣式與 ACG 專屬樣式 -->
     <!-- Custom Styles -->
-    <link rel="stylesheet" href="css/style.css?v=20261230_mobile">
+    <link rel="stylesheet" href="css/style.css?v=20261230_parallax">
     <link rel="stylesheet" href="css/three-3d.css?v=20261217_player">
     <!-- 階段 4：Web Push 通知權限介面樣式 -->
     <link rel="stylesheet" href="css/push.css?v=20261217_player" />
@@ -40,7 +40,7 @@
     <!-- 階段 7：2D 桌寵（8 位 AI 娘）與 AI 館員對話窗樣式 -->
     <link rel="stylesheet" href="css/ai-mascot.css?v=20261218_mascoteaster">
     <!-- 本頁專用樣式（由無縫換頁依 data-page-style 同步載入／卸載） -->
-    <link rel="stylesheet" href="css/acg-page.css?v=20261218_acgnav" data-page-style>
+    <link rel="stylesheet" href="css/acg-page.css?v=20261230_parallax" data-page-style>
     <!-- JSZip：用來解析使用者上傳的 EPUB 電子書（EPUB 本質上是壓縮檔） -->
     <!-- JSZip for EPUB Ebook Parsing -->
     <script src="js/vendor/jszip.min.js"></script>
@@ -1537,6 +1537,8 @@
     <script src="js/vendor/ScrollTrigger.min.js"></script>
     <!-- 雙向捲動進場共用模組（index.html 也用），要在 acg.js 之前載入 -->
     <script src="js/scroll-reveal.js?v=20261217_player"></script>
+    <!-- 滾動視差（捲軸連動），用到 scroll-reveal.js 的 ready() -->
+    <script src="js/parallax.js?v=20261230_parallax"></script>
     <!-- 尊重系統「減少動態效果」：GSAP 動畫幾乎瞬間完成 -->
     <script src="js/gsap-reduced-motion.js?v=20261217_player"></script>
     <!-- Bootstrap 5 Bundle JS -->
@@ -1547,7 +1549,7 @@
     <script src="js/site-info.js?v=20261217_player"></script>
     <!-- 階段 6 第 34 項：展示站（Render / EPHEMERAL_DATA）資料清空提醒條 -->
     <script src="js/ephemeral-notice.js?v=20261217_player"></script>
-    <script src="js/app.js?v=20261230_mobile"></script>
+    <script src="js/app.js?v=20261230_parallax"></script>
     <script src="js/appearance.js?v=20261217_player"></script>
     <!-- 階段 1：繼續閱讀資料（getRecentReading，ACG 頁的 Ctrl+K 也用）與 Ctrl+K 全站搜尋 -->
     <script src="js/continue-reading.js?v=20261217_player"></script>
