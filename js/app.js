@@ -5398,6 +5398,8 @@ function loadHlsLibrary() {
 
 // 停掉目前的 hls 實例與監看計時器（換片、關閉、重置時都要呼叫）
 function stopKazumiStream() {
+  stopKazumiYoutubeSync();
+
   if (stopKazumiWatch) stopKazumiWatch();
   stopKazumiWatch = null;
 
@@ -6310,6 +6312,7 @@ window.openKazumiPlayer = function (title = "", src = "") {
     iframe.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
     const originParam = encodeURIComponent(window.location.origin);
     iframe.src = `https://www.youtube-nocookie.com/embed/${ytId}?autoplay=1&enablejsapi=1&origin=${originParam}&widget_referrer=${originParam}&rel=0&controls=0&disablekb=1&iv_load_policy=3&modestbranding=1&playsinline=1`;
+    startKazumiYoutubeSync(iframe);
 
     showToast("已載入 YouTube 官方純淨內嵌劇院！", "bi-youtube text-danger");
 
@@ -6517,6 +6520,8 @@ window.closeAnimePlayer = function () {
   if (cont) {
     cont.classList.remove("fs-controls-hidden", "has-blocked-fallback");
   }
+
+  setTheaterPseudoFullscreen(false);
 
   beginKazumiFailover(null);
   stopKazumiStream();
@@ -7030,8 +7035,8 @@ function syncDanmakuWithVideoTime() {
   } else if (isIframeMode) {
     if (isDanmakuPaused) return;
 
-    // iframe 播放模式下，使用虛擬播放時間軸推進 (每 200ms = 0.2s)
-    virtualDanmakuTime += 0.2;
+    // iframe 播放模式下，使用虛擬播放時間軸推進 (每 200ms = 0.2s)；YouTube 會回報真實時間，不用自己加
+    if (!kazumiYoutube || !kazumiYoutube.connected) virtualDanmakuTime += 0.2;
     currentBaseTime = virtualDanmakuTime;
   } else {
     return;
@@ -7079,6 +7084,20 @@ function startDanmakuLoop() {
   // 每 200ms 高頻精準對齊時間軸
   danmakuInterval = setInterval(syncDanmakuWithVideoTime, 200);
 }
+
+// 量出導覽列高度給 CSS（--wl-navbar-h）：手機下拉選單用它算可用高度，超出就在選單內捲動。
+// 開啟選單時量一次，轉向或改變視窗大小時重量。
+function updateNavbarHeightVar() {
+  const navbar = document.querySelector(".navbar.sticky-top");
+
+  if (navbar)
+    document.documentElement.style.setProperty(
+      "--wl-navbar-h",
+      `${Math.ceil(navbar.getBoundingClientRect().bottom)}px`,
+    );
+}
+document.addEventListener("show.bs.dropdown", updateNavbarHeightVar);
+window.addEventListener("resize", updateNavbarHeightVar);
 
 // 廣播跨域與通用播放器指令給 iframe 內嵌播放器 (相容 Bilibili, YouTube Iframe API, DPlayer, ArtPlayer 等)
 // 參數：cmd 為 "play" / "pause" / "seek"；time 為要跳到的秒數（只有 seek 用到）。
@@ -7153,6 +7172,150 @@ function sendIframePlaybackCommand(cmd, time = 0) {
   } catch (e) {}
 }
 
+// ==========================================
+// YouTube 內嵌播放器的雙向同步
+// ==========================================
+// 送出 {"event":"listening"} 之後，YouTube 會持續回報真實的播放狀態、目前秒數與總長度。
+// 控制列一律以回報的狀態為準，不自己猜：手機會擋自動播放，用猜的會變成「影片沒播、按鈕卻顯示播放中」，
+// 第一次按下送出的其實是暫停，看起來就像控制沒效果。
+// state 是 YouTube 的狀態碼：-1 未開始、0 結束、1 播放中、2 暫停、3 緩衝中、5 已就緒。
+const YOUTUBE_EMBED_ORIGINS = [
+  "https://www.youtube-nocookie.com",
+  "https://www.youtube.com",
+];
+let kazumiYoutube = null;
+
+// 讓透明代理層讓開（on=true），使用者的點擊就會直接落在 YouTube 畫面上
+function setYoutubeTapThrough(on) {
+  const container = document.getElementById("kazumiScreenContainer");
+
+  if (container) container.classList.toggle("yt-tap-to-play", on);
+}
+
+function startKazumiYoutubeSync(iframe) {
+  stopKazumiYoutubeSync();
+  const yt = {
+    connected: false,
+    state: -1,
+    duration: 0,
+    dragging: false,
+    seekTarget: null,
+    seekUntil: 0,
+    helloTimer: null,
+    playTimer: null,
+  };
+  kazumiYoutube = yt;
+  setYoutubeTapThrough(true);
+  window.pauseDanmaku(); // 真的開始播放之前，按鈕顯示「播放」
+
+  // 播放器載入完成前收不到訊息，所以重複打招呼直到有回應（最多約 20 秒）
+  let tries = 0;
+  yt.helloTimer = setInterval(() => {
+    if (yt.connected || ++tries > 80) {
+      clearInterval(yt.helloTimer);
+
+      return;
+    }
+
+    if (iframe.contentWindow)
+      iframe.contentWindow.postMessage(
+        '{"event":"listening","id":"kazumi","channel":"widget"}',
+        "*",
+      );
+  }, 250);
+}
+
+function stopKazumiYoutubeSync() {
+  if (!kazumiYoutube) return;
+  clearInterval(kazumiYoutube.helloTimer);
+  clearTimeout(kazumiYoutube.playTimer);
+  kazumiYoutube = null;
+  setYoutubeTapThrough(false);
+}
+
+function isYoutubePlaying() {
+  return !!kazumiYoutube && (kazumiYoutube.state === 1 || kazumiYoutube.state === 3);
+}
+
+// 要求播放後若 1.5 秒內沒有真的播起來，就是被瀏覽器的自動播放政策擋下，改請使用者直接點影片
+function playKazumiYoutube() {
+  const yt = kazumiYoutube;
+  sendIframePlaybackCommand("play");
+  clearTimeout(yt.playTimer);
+  yt.playTimer = setTimeout(() => {
+    if (yt !== kazumiYoutube || isYoutubePlaying()) return;
+    setYoutubeTapThrough(true);
+    showToast("請直接點一下影片畫面開始播放", "bi-hand-index-thumb text-warning");
+  }, 1500);
+}
+
+function applyYoutubeState(state) {
+  const yt = kazumiYoutube;
+
+  if (state === yt.state) return;
+  yt.state = state;
+
+  if (state === 1) {
+    clearTimeout(yt.playTimer);
+    setYoutubeTapThrough(false);
+    window.resumeDanmaku();
+    startFsIdleTimer();
+    // 使用者剛才點在 iframe 裡，把焦點還給本頁，空白鍵／方向鍵才有效
+    const iframe = document.getElementById("kazumiIframePlayer");
+
+    if (iframe && document.activeElement === iframe) iframe.blur();
+  } else if (state !== 3 && !isDanmakuPaused) {
+    window.pauseDanmaku();
+    const container = document.getElementById("kazumiScreenContainer");
+
+    if (container) container.classList.remove("fs-controls-hidden");
+  }
+}
+
+// 處理 YouTube 傳回的訊息；回傳 true 代表這則訊息已處理，不必再走通用協議
+function handleYoutubeMessage(event) {
+  if (!kazumiYoutube || !YOUTUBE_EMBED_ORIGINS.includes(event.origin)) return false;
+  const iframe = document.getElementById("kazumiIframePlayer");
+
+  if (!iframe || event.source !== iframe.contentWindow) return false;
+  const msg = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
+  const yt = kazumiYoutube;
+
+  if (!yt.connected) {
+    yt.connected = true;
+    // 開播當下送的音量，播放器還沒載入會漏接，連上後補送一次
+    window.applyKazumiVolume(false);
+  }
+
+  if (msg.event === "onStateChange") {
+    applyYoutubeState(Number(msg.info));
+
+    return true;
+  }
+
+  const info = msg.info;
+
+  if (!info || typeof info !== "object") return true;
+
+  if (Number(info.duration) > 0) yt.duration = Number(info.duration);
+
+  if (typeof info.playerState === "number") applyYoutubeState(info.playerState);
+
+  if (typeof info.currentTime === "number") {
+    // 剛跳轉時會先收到幾筆跳轉前的舊時間，忽略它們，滑桿才不會彈回去
+    const stale =
+      Date.now() < yt.seekUntil && Math.abs(info.currentTime - yt.seekTarget) > 3;
+
+    if (!stale) {
+      virtualDanmakuTime = info.currentTime;
+
+      if (!yt.dragging) updateDanmakuTimeDisplay(info.currentTime);
+    }
+  }
+
+  return true;
+}
+
 // 核心主控播放與暫停協調器：徹底實現「按下暫停/空白鍵時，影片與彈幕 100% 同時凍結/恢復」
 window.toggleMasterPlayPause = function () {
   const video = document.getElementById("kazumiVideoPlayer");
@@ -7165,6 +7328,14 @@ window.toggleMasterPlayPause = function () {
       video.play().catch(() => {});
     } else {
       video.pause();
+    }
+  } else if (isIframeMode && kazumiYoutube && kazumiYoutube.connected) {
+    // YouTube：按鈕圖示與彈幕等播放器回報狀態後才更新（見 applyYoutubeState）
+    if (isYoutubePlaying()) {
+      clearTimeout(kazumiYoutube.playTimer);
+      sendIframePlaybackCommand("pause");
+    } else {
+      playKazumiYoutube();
     }
   } else if (isIframeMode) {
     if (isDanmakuPaused) {
@@ -7289,6 +7460,10 @@ function getDanmakuMaxDuration() {
     maxSec = Math.ceil(video.duration);
   }
 
+  if (kazumiYoutube && kazumiYoutube.duration > 0) {
+    maxSec = Math.ceil(kazumiYoutube.duration);
+  }
+
   return maxSec;
 }
 
@@ -7329,6 +7504,11 @@ window.seekMasterTimeline = function (targetSec) {
       if (Math.abs(video.currentTime - sec) > 0.01) video.currentTime = sec;
     } catch (e) {}
   } else if (isIframeMode) {
+    if (kazumiYoutube) {
+      kazumiYoutube.seekTarget = sec;
+      kazumiYoutube.seekUntil = Date.now() + 1500;
+    }
+
     sendIframePlaybackCommand("seek", sec);
   }
 
@@ -7382,6 +7562,8 @@ window.jumpDanmakuRelative = function (deltaSec) {
 // 滑桿拖動時即時反饋
 window.onDanmakuTimelineSliderInput = function (val) {
   const sec = parseFloat(val) || 0;
+
+  if (kazumiYoutube) kazumiYoutube.dragging = true;
   const timeDisplay = document.getElementById("theaterDanmakuTimeDisplay");
 
   if (timeDisplay) {
@@ -7392,6 +7574,8 @@ window.onDanmakuTimelineSliderInput = function (val) {
 // 滑桿放開時正式跳轉同步 (影片與彈幕同步)
 window.onDanmakuTimelineSliderChange = function (val) {
   const sec = parseFloat(val) || 0;
+
+  if (kazumiYoutube) kazumiYoutube.dragging = false;
   window.seekMasterTimeline(sec);
 
   if (isDanmakuPaused) {
@@ -8155,6 +8339,8 @@ window.initTheaterControls = function () {
 
       if (!data) return;
 
+      if (handleYoutubeMessage(event)) return;
+
       // 1. 優先處理來自 Tampermonkey Bridge 的高精度雙向回報
       if (data.source === "kazumi_player_bridge") {
         if (data.type === "wheel") {
@@ -8352,10 +8538,7 @@ window.initTheaterControls = function () {
           (theaterModal.classList.contains("show") ||
             theaterModal.style.display === "block");
 
-        const isFs = !!(
-          document.fullscreenElement === screenContainer ||
-          document.webkitFullscreenElement === screenContainer
-        );
+        const isFs = isTheaterFullscreen(screenContainer);
 
         if (!isOpen && !isFs) return;
 
@@ -8390,6 +8573,25 @@ window.initTheaterControls = function () {
 };
 document.addEventListener("DOMContentLoaded", () => window.initTheaterControls());
 
+// 播放容器是否全螢幕：瀏覽器原生全螢幕，或 iPhone 用的「鋪滿視窗」替代模式
+function isTheaterFullscreen(container) {
+  return !!(
+    container &&
+    (document.fullscreenElement === container ||
+      document.webkitFullscreenElement === container ||
+      container.classList.contains("is-pseudo-fullscreen"))
+  );
+}
+
+// iPhone 的瀏覽器不支援「元素全螢幕」（只有 <video> 能全螢幕），改用 CSS 讓播放容器鋪滿視窗
+function setTheaterPseudoFullscreen(on) {
+  const container = document.getElementById("kazumiScreenContainer");
+
+  if (!container || container.classList.contains("is-pseudo-fullscreen") === on) return;
+  container.classList.toggle("is-pseudo-fullscreen", on);
+  handleFullscreenChange();
+}
+
 // 取得劇院播放器狀態：劇院 Modal 是否開啟、播放容器是否全螢幕
 function getTheaterViewState() {
   const container = document.getElementById("kazumiScreenContainer");
@@ -8398,10 +8600,7 @@ function getTheaterViewState() {
     theaterModal &&
     (theaterModal.classList.contains("show") || theaterModal.style.display === "block")
   );
-  const isFs = !!(
-    container &&
-    (document.fullscreenElement === container || document.webkitFullscreenElement === container)
-  );
+  const isFs = isTheaterFullscreen(container);
   return { container, theaterModal, isOpen, isFs };
 }
 
@@ -8452,6 +8651,9 @@ function initKazumiFullscreenInteractions() {
     el.addEventListener("mousemove", wakeUpAndResetTimer);
 
     el.addEventListener("mouseenter", wakeUpAndResetTimer);
+
+    // 觸控沒有滑鼠移動，點同一個位置會被「位移 < 3px」過濾掉；改由點擊直接喚醒
+    el.addEventListener("click", () => wakeUpAndResetTimer());
 
     el.addEventListener("wheel", handleHoverWheel, { passive: false });
   });
@@ -8521,11 +8723,12 @@ function initKazumiFullscreenInteractions() {
       )
         return;
 
-      // 若點擊位置在畫面頂部 60px 或底部 85px (控制軸與時間列區域)，忽略中央代理層點擊，留給真實控制列
+      // 全螢幕時，若點擊位置在畫面頂部 60px 或底部 85px (控制軸與時間列區域)，忽略中央代理層點擊，留給真實控制列。
+      // 非全螢幕時控制列在影片下方，不必保留；手機影片只有約 215px 高，保留的話大半都點不到
       const rect = screenOverlay.getBoundingClientRect();
       const y = e.clientY - rect.top;
 
-      if (y > rect.height - 85 || y < 60) return;
+      if (isFs && (y > rect.height - 85 || y < 60)) return;
 
       if (clickTimeout) {
         clearTimeout(clickTimeout);
@@ -8677,6 +8880,12 @@ window.toggleKazumiFullscreen = function () {
 
   if (!container) return;
 
+  if (container.classList.contains("is-pseudo-fullscreen")) {
+    setTheaterPseudoFullscreen(false);
+
+    return;
+  }
+
   const isFs =
     document.fullscreenElement ||
     document.webkitFullscreenElement ||
@@ -8691,13 +8900,15 @@ window.toggleKazumiFullscreen = function () {
     }
   } else {
     if (container.requestFullscreen) {
-      container.requestFullscreen().catch(() => {});
+      container.requestFullscreen().catch(() => setTheaterPseudoFullscreen(true));
     } else if (container.webkitRequestFullscreen) {
       container.webkitRequestFullscreen();
     } else if (container.mozRequestFullScreen) {
       container.mozRequestFullScreen();
     } else if (container.msRequestFullscreen) {
       container.msRequestFullscreen();
+    } else {
+      setTheaterPseudoFullscreen(true);
     }
   }
 };
@@ -8709,10 +8920,7 @@ function handleFullscreenChange() {
 
   if (!container) return;
 
-  const isFs = !!(
-    document.fullscreenElement === container ||
-    document.webkitFullscreenElement === container
-  );
+  const isFs = isTheaterFullscreen(container);
   const topBar = document.getElementById("kazumiFsTopBar");
   const danmakuBar = document.getElementById("kazumiFsDanmakuBar");
   const drawerBtn = document.getElementById("kazumiFsDrawerBtn");
@@ -14344,7 +14552,7 @@ window.saveCurrentAnimeProgressNow = function () {
     dur = video.duration || 0;
   } else {
     cur = typeof virtualDanmakuTime === "number" ? virtualDanmakuTime : 0;
-    dur = 0;
+    dur = kazumiYoutube ? kazumiYoutube.duration : 0;
   }
 
   const currentCover =

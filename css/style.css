@@ -2676,6 +2676,65 @@ body.bookshelf-reader-mode .global-bookshelf-trash {
   }
 }
 
+/* 非全螢幕播放中：影片與控制列上下排列。影片原本是絕對定位鋪滿整個播放區，底部會被控制列蓋住
+   （手機控制列有兩行，蓋掉約 67px）。改成留在版面流裡，由 flex 分配控制列以外的空間。 */
+#kazumiScreenContainer:not(.is-fullscreen):not(.is-standby) #kazumiIframeWrapper,
+#kazumiScreenContainer:not(.is-fullscreen):not(.is-standby) #kazumiVideoPlayer {
+  position: relative !important;
+  inset: auto !important;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+#kazumiScreenContainer:not(.is-fullscreen):not(.is-standby) #kazumiIframePlayer {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+/* 非全螢幕時控制列不會隱藏，底部感應區不需要攔事件，否則影片下方 100px 會點不到 */
+#kazumiScreenContainer:not(.is-fullscreen).fs-controls-hidden .kazumi-fs-hover-zone {
+  pointer-events: none !important;
+}
+
+@media (max-width: 991.98px) {
+  /* 播放區高度 = 16:9 影片 + 控制列；橫向手機改以畫面高度為上限，控制列才不會掉到畫面外 */
+  #kazumiScreenContainer:not(.is-fullscreen):not(.is-standby):not(.has-blocked-fallback) {
+    aspect-ratio: auto !important;
+    max-height: none !important;
+    min-height: 0 !important;
+  }
+
+  #kazumiScreenContainer:not(.is-fullscreen):not(.is-standby) #kazumiIframeWrapper,
+  #kazumiScreenContainer:not(.is-fullscreen):not(.is-standby) #kazumiVideoPlayer {
+    flex: 0 0 auto;
+    height: min(55.125vw, 100vh - 120px) !important;
+    height: min(55.125vw, 100dvh - 120px) !important;
+  }
+}
+
+/* YouTube 還沒真正開始播放：透明代理層讓開，讓手指直接點到 YouTube 的播放鍵。
+   手機瀏覽器（尤其 iOS）要求「在 iframe 裡面的點擊」才准播放，外層用 postMessage 要求播放會被擋。 */
+#animePlayerModal #kazumiScreenContainer.yt-tap-to-play:not(.is-standby) .kazumi-fs-screen-overlay,
+#animePlayerModal #kazumiScreenContainer.yt-tap-to-play:not(.is-standby) .kazumi-fs-hover-zone {
+  pointer-events: none !important;
+}
+
+/* 替代全螢幕時整個劇院視窗要在最上層，否則導覽卡片、靈動島等會壓在控制列上 */
+#animePlayerModal:has(.is-pseudo-fullscreen) {
+  z-index: 99999;
+}
+
+/* iPhone 沒有「元素全螢幕」API，改用鋪滿視窗代替；100vh 在手機上包含瀏覽器工具列，控制列會被遮住，所以用 dvh */
+#kazumiScreenContainer.is-fullscreen.is-pseudo-fullscreen,
+#kazumiScreenContainer.is-fullscreen.is-pseudo-fullscreen #kazumiIframeWrapper,
+#kazumiScreenContainer.is-fullscreen.is-pseudo-fullscreen #kazumiIframeWrapper:not(.is-bilibili) #kazumiIframePlayer,
+#kazumiScreenContainer.is-fullscreen.is-pseudo-fullscreen #kazumiVideoPlayer,
+#kazumiScreenContainer.is-fullscreen.is-pseudo-fullscreen #danmakuOverlay {
+  height: 100dvh !important;
+  max-height: 100dvh !important;
+}
+
 .avatar-choice-item {
   width: 48px;
   height: 48px;
@@ -5077,6 +5136,28 @@ body.dark-theme .tag-badge {
   border-color: var(--border);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-md);
+}
+
+/* 手機導覽列的下拉選單（Docker／個人選單）：
+   Bootstrap 在 .navbar 裡不用 Popper 定位，選單會貼齊「按鈕」右緣往左展開；按鈕換行後落在畫面左半邊，
+   選單左半就跑出螢幕。改成以整條導覽列為基準、靠右展開，並限制高度讓選單自己捲動
+   （導覽列是 sticky，選單超出畫面時捲頁面也捲不到）。--wl-navbar-h 由 app.js 在開啟選單時量測。
+   要放在摺疊機直式功能列的規則之前，讓那邊的 max-height 能蓋過這裡。 */
+@media (max-width: 991.98px) {
+  .navbar.sticky-top .dropdown {
+    position: static;
+  }
+
+  .navbar.sticky-top .dropdown-menu {
+    right: 8px;
+    left: auto;
+    max-width: calc(100vw - 16px);
+    max-height: calc(100vh - var(--wl-navbar-h, 190px) - 8px);
+    max-height: calc(100dvh - var(--wl-navbar-h, 190px) - 8px);
+    margin-top: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
 }
 
 /* 靈動島最終版：位置固定在上方置中。

@@ -162,7 +162,9 @@
     const frame = document.createElement("iframe");
     frame.className = "site-viewer-frame";
     frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups allow-forms allow-presentation");
-    frame.setAttribute("referrerpolicy", "no-referrer");
+    // YouTube 規定內嵌時要帶來源網域，no-referrer 會直接顯示「錯誤 153」；其他網站維持不送來源
+    const isYoutube = /^https:\/\/www\.youtube(-nocookie)?\.com\/embed\//.test(src);
+    frame.setAttribute("referrerpolicy", isYoutube ? "strict-origin-when-cross-origin" : "no-referrer");
     frame.setAttribute("allow", "fullscreen; picture-in-picture");
     frame.setAttribute("allowfullscreen", "");
     frame.title = current ? current.title : "內嵌網頁";
